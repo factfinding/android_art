@@ -474,6 +474,23 @@ END art_quick_update_inline_cache
 
 NO_ARG_RUNTIME_EXCEPTION_SAVE_EVERYTHING \
     art_quick_throw_null_pointer_exception, artThrowNullPointerExceptionFromCode
+
+.extern artThrowNullPointerExceptionFromSignal
+ENTRY art_quick_throw_null_pointer_exception_from_signal
+  // The fault handler placed the managed return PC at sp and the fault
+  // address in ra. Grow that reservation into a save-everything frame while
+  // retaining the return PC in the normal ra spill slot.
+  .cfi_def_cfa_offset 8
+  .cfi_rel_offset 1, 0
+  INCREASE_FRAME (FRAME_SIZE_SAVE_EVERYTHING - 8)
+  SETUP_SAVE_EVERYTHING_FRAME RUNTIME_SAVE_EVERYTHING_METHOD_OFFSET, 0, 0
+  or $a0, $ra, $zero
+  or $a1, xSELF, $zero
+  bl artThrowNullPointerExceptionFromSignal
+  bl art_quick_do_long_jump
+  break 0
+END art_quick_throw_null_pointer_exception_from_signal
+
 NO_ARG_RUNTIME_EXCEPTION_SAVE_EVERYTHING art_quick_throw_div_zero, artThrowDivZeroFromCode
 TWO_ARG_RUNTIME_EXCEPTION_SAVE_EVERYTHING \
     art_quick_throw_array_bounds, artThrowArrayBoundsFromCode

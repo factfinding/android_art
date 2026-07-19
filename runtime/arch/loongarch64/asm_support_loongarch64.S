@@ -212,8 +212,11 @@
 // Save-everything frame (480 bytes). Its descending spill order is kept in
 // lock-step with LoongArch64CalleeSaveFrame::GetMethodFrameInfo(): f31..f0,
 // s7..s0/fp, t8..t0, a7..a0, ra. Slot zero is the runtime method.
-.macro SETUP_SAVE_EVERYTHING_FRAME runtime_method_offset = RUNTIME_SAVE_EVERYTHING_METHOD_OFFSET
-  INCREASE_FRAME FRAME_SIZE_SAVE_EVERYTHING
+.macro SETUP_SAVE_EVERYTHING_FRAME \
+    runtime_method_offset = RUNTIME_SAVE_EVERYTHING_METHOD_OFFSET, adjust_sp = 1, save_ra = 1
+  .if \adjust_sp
+    INCREASE_FRAME FRAME_SIZE_SAVE_EVERYTHING
+  .endif
   SAVE_FPR $f0, 8
   SAVE_FPR $f1, 16
   SAVE_FPR $f2, 24
@@ -272,7 +275,9 @@
   SAVE_GPR $s5, 448
   SAVE_GPR $s6, 456
   SAVE_GPR $s7, 464
-  SAVE_GPR $ra, 472
+  .if \save_ra
+    SAVE_GPR $ra, 472
+  .endif
   LOAD_RUNTIME_INSTANCE $t0
   ld.d $t0, $t0, \runtime_method_offset
   st.d $t0, $sp, 0
