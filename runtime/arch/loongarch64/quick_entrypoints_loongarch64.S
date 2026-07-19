@@ -472,6 +472,22 @@ ENTRY art_quick_update_inline_cache
   jirl $zero, $ra, 0
 END art_quick_update_inline_cache
 
+// Correct architecture-neutral object-array store slow path. The C++ helper
+// performs assignability checks, read barriers, heap poisoning and the write
+// barrier; a non-null result is the context for exception delivery.
+.extern artAputObjectFromCode
+ENTRY art_quick_aput_obj
+  SETUP_SAVE_REFS_ONLY_FRAME
+  or $a3, xSELF, $zero
+  bl artAputObjectFromCode
+  bnez $a0, 1f
+  RESTORE_SAVE_REFS_ONLY_FRAME
+  jirl $zero, $ra, 0
+1:
+  bl art_quick_do_long_jump
+  break 0
+END art_quick_aput_obj
+
 NO_ARG_RUNTIME_EXCEPTION_SAVE_EVERYTHING \
     art_quick_throw_null_pointer_exception, artThrowNullPointerExceptionFromCode
 
