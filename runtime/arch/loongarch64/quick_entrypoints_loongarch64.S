@@ -388,6 +388,57 @@ ENTRY \name
 END \name
 .endm
 
+// Compiled code requests deoptimization with the kind in a0. Preserve the
+// complete machine state so the runtime can resume in the interpreter.
+.extern artDeoptimizeFromCompiledCode
+ENTRY art_quick_deoptimize_from_compiled_code
+  SETUP_SAVE_EVERYTHING_FRAME
+  or $a1, xSELF, $zero
+  bl artDeoptimizeFromCompiledCode
+  bl art_quick_do_long_jump
+  break 0
+END art_quick_deoptimize_from_compiled_code
+
+.extern artStringBuilderAppend
+ENTRY art_quick_string_builder_append
+  SETUP_SAVE_REFS_ONLY_FRAME
+  addi.d $a1, $sp, (FRAME_SIZE_SAVE_REFS_ONLY + 8)
+  or $a2, xSELF, $zero
+  bl artStringBuilderAppend
+  RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
+END art_quick_string_builder_append
+
+.extern artMethodEntryHook
+ENTRY art_quick_method_entry_hook
+  SETUP_SAVE_EVERYTHING_FRAME
+  ld.d $a0, $sp, FRAME_SIZE_SAVE_EVERYTHING
+  or $a1, xSELF, $zero
+  or $a2, $sp, $zero
+  bl artMethodEntryHook
+  bnez $a0, 1f
+  RESTORE_SAVE_EVERYTHING_FRAME
+  jirl $zero, $ra, 0
+1:
+  bl art_quick_do_long_jump
+  break 0
+END art_quick_method_entry_hook
+
+.extern artMethodExitHook
+ENTRY art_quick_method_exit_hook
+  SETUP_SAVE_EVERYTHING_FRAME
+  addi.d $a3, $sp, 8
+  addi.d $a2, $sp, 264
+  addi.d $a1, $sp, FRAME_SIZE_SAVE_EVERYTHING
+  or $a0, xSELF, $zero
+  bl artMethodExitHook
+  bnez $a0, 1f
+  RESTORE_SAVE_EVERYTHING_FRAME
+  jirl $zero, $ra, 0
+1:
+  bl art_quick_do_long_jump
+  break 0
+END art_quick_method_exit_hook
+
 NO_ARG_RUNTIME_EXCEPTION_SAVE_EVERYTHING \
     art_quick_throw_null_pointer_exception, artThrowNullPointerExceptionFromCode
 NO_ARG_RUNTIME_EXCEPTION_SAVE_EVERYTHING art_quick_throw_div_zero, artThrowDivZeroFromCode
