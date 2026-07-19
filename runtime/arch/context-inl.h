@@ -25,6 +25,7 @@
 
 #include "arm/context_arm.h"
 #include "arm64/context_arm64.h"
+#include "loongarch64/context_loongarch64.h"
 #include "riscv64/context_riscv64.h"
 #include "x86/context_x86.h"
 #include "x86_64/context_x86_64.h"
@@ -40,6 +41,10 @@ template <>
 struct ContextSelector<InstructionSet::kArm> { using type = arm::ArmContext; };
 template <>
 struct ContextSelector<InstructionSet::kArm64> { using type = arm64::Arm64Context; };
+template <>
+struct ContextSelector<InstructionSet::kLoongArch64> {
+  using type = loongarch64::LoongArch64Context;
+};
 template <>
 struct ContextSelector<InstructionSet::kRiscv64> { using type = riscv64::Riscv64Context; };
 template <>

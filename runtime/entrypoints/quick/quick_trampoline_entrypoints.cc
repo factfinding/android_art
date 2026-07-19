@@ -456,6 +456,30 @@ class QuickArgumentFrameInfoARM64 {
   }
 };
 
+class QuickArgumentFrameInfoLOONGARCH64 {
+ public:
+  // The refs-and-args callee-save frame is pointed to by SP.
+  // | stack args      |  Caller's frame
+  // | ArtMethod*      | ---
+  // | RA              | sp + 200
+  // | S7..FP          | sp + 192 .. 128
+  // | A7..A1          | sp + 120 .. 72 (A0 contains ArtMethod*)
+  // | FA7..FA0        | sp + 64  .. 8
+  // | ArtMethod*      | sp + 0
+  static constexpr bool kSplitPairAcrossRegisterAndStack = false;
+  static constexpr bool kAlignPairRegister = false;
+  static constexpr bool kQuickSoftFloatAbi = false;
+  static constexpr bool kQuickDoubleRegAlignedFloatBackFilled = false;
+  static constexpr bool kQuickSkipOddFpRegisters = false;
+  static constexpr size_t kNumQuickGprArgs = 7;
+  static constexpr size_t kNumQuickFprArgs = 8;
+  static constexpr bool kGprFprLockstep = false;
+  static constexpr bool kNaNBoxing = false;
+  static size_t GprIndexToGprOffsetImpl(uint32_t gpr_index) {
+    return gpr_index * GetBytesPerGprSpillLocation(InstructionSet::kLoongArch64);
+  }
+};
+
 class QuickArgumentFrameInfoRISCV64 {
  public:
   // The callee save frame is pointed to by SP.
@@ -606,6 +630,10 @@ template <>
 struct QAFISelector<InstructionSet::kArm> { using type = QuickArgumentFrameInfoARM; };
 template <>
 struct QAFISelector<InstructionSet::kArm64> { using type = QuickArgumentFrameInfoARM64; };
+template <>
+struct QAFISelector<InstructionSet::kLoongArch64> {
+  using type = QuickArgumentFrameInfoLOONGARCH64;
+};
 template <>
 struct QAFISelector<InstructionSet::kRiscv64> { using type = QuickArgumentFrameInfoRISCV64; };
 template <>
@@ -1451,6 +1479,19 @@ template<class T> class BuildNativeCallFrameStateMachine {
   static constexpr size_t kRegistersNeededForDouble = 1;
   static constexpr bool kMultiRegistersAligned = false;
   static constexpr bool kMultiGPRegistersWidened = false;
+  static constexpr bool kAlignLongOnStack = false;
+  static constexpr bool kAlignDoubleOnStack = false;
+#elif defined(__loongarch__)
+  static constexpr bool kNativeSoftFloatAbi = false;
+  static constexpr bool kNativeSoftFloatAfterHardFloat = false;
+  static constexpr size_t kNumNativeGprArgs = 8;  // A0-A7.
+  static constexpr size_t kNumNativeFprArgs = 8;  // FA0-FA7.
+
+  static constexpr size_t kRegistersNeededForLong = 1;
+  static constexpr size_t kRegistersNeededForDouble = 1;
+  static constexpr bool kMultiRegistersAligned = false;
+  // The LP64 psABI sign-extends 32-bit integer arguments in 64-bit GPRs.
+  static constexpr bool kMultiGPRegistersWidened = true;
   static constexpr bool kAlignLongOnStack = false;
   static constexpr bool kAlignDoubleOnStack = false;
 #elif defined(__riscv)

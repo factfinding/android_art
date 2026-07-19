@@ -82,6 +82,9 @@ const void* GetNterpEntryPoint() {
 }
 
 ArrayRef<const uint8_t> NterpImpl() {
+  if (!IsNterpSupported()) {
+    return {};
+  }
   const uint8_t* entry_point = reinterpret_cast<const uint8_t*>(ExecuteNterpImpl);
   size_t size = reinterpret_cast<const uint8_t*>(EndExecuteNterpImpl) - entry_point;
   const uint8_t* code = reinterpret_cast<const uint8_t*>(EntryPointToCodePointer(entry_point));
@@ -97,6 +100,9 @@ const void* GetNterpWithClinitEntryPoint() {
 }
 
 ArrayRef<const uint8_t> NterpWithClinitImpl() {
+  if (!IsNterpSupported()) {
+    return {};
+  }
   const uint8_t* entry_point = reinterpret_cast<const uint8_t*>(ExecuteNterpWithClinitImpl);
   size_t size = reinterpret_cast<const uint8_t*>(EndExecuteNterpWithClinitImpl) - entry_point;
   const uint8_t* code = reinterpret_cast<const uint8_t*>(EntryPointToCodePointer(entry_point));
@@ -107,6 +113,9 @@ ArrayRef<const uint8_t> NterpWithClinitImpl() {
  * Verify some constants used by the nterp interpreter.
  */
 void CheckNterpAsmConstants() {
+  if (!IsNterpSupported()) {
+    return;
+  }
   /*
    * If we're using computed goto instruction transitions, make sure
    * none of the handlers overflows the byte limit.  This won't tell

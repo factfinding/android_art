@@ -446,6 +446,7 @@ cc_defaults {
         "arch/arm/registers_arm.cc",
         "arch/arm64/instruction_set_features_arm64.cc",
         "arch/arm64/registers_arm64.cc",
+        "arch/loongarch64/registers_loongarch64.cc",
         "arch/riscv64/instruction_set_features_riscv64.cc",
         "arch/riscv64/registers_riscv64.cc",
         "arch/x86/instruction_set_features_x86.cc",
@@ -500,6 +501,20 @@ cc_defaults {
                 "arch/arm64/thread_arm64.cc",
                 "monitor_pool.cc",
                 "arch/arm64/fault_handler_arm64.cc",
+            ],
+        },
+        loongarch64: {
+            srcs: [
+                "arch/loongarch64/context_loongarch64.cc",
+                "arch/loongarch64/entrypoints_init_loongarch64.cc",
+                "arch/loongarch64/fault_handler_loongarch64.cc",
+                "arch/loongarch64/jni_entrypoints_loongarch64.S",
+                "arch/loongarch64/native_entrypoints_loongarch64.S",
+                "arch/loongarch64/nterp_disabled_loongarch64.cc",
+                "arch/loongarch64/quick_entrypoints_loongarch64.S",
+                "arch/loongarch64/thread_loongarch64.cc",
+                "interpreter/mterp/nterp.cc",
+                "monitor_pool.cc",
             ],
         },
         riscv64: {

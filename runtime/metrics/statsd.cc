@@ -310,6 +310,9 @@ constexpr int32_t EncodeInstructionSet(InstructionSet isa) {
       return statsd::ART_DATUM_REPORTED__ISA__ART_ISA_ARM;
     case InstructionSet::kArm64:
       return statsd::ART_DATUM_REPORTED__ISA__ART_ISA_ARM64;
+    case InstructionSet::kLoongArch64:
+      // The platform stats atom does not define a LoongArch64 value yet.
+      return statsd::ART_DATUM_REPORTED__ISA__ART_ISA_UNKNOWN;
     case InstructionSet::kRiscv64:
       return statsd::ART_DATUM_REPORTED__ISA__ART_ISA_RISCV64;
     case InstructionSet::kX86:
