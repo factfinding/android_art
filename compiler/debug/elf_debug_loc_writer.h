@@ -38,6 +38,8 @@ static Reg GetDwarfCoreReg(InstructionSet isa, int machine_reg) {
       return Reg::ArmCore(machine_reg);
     case InstructionSet::kArm64:
       return Reg::Arm64Core(machine_reg);
+    case InstructionSet::kLoongArch64:
+      return Reg::LoongArch64Core(machine_reg);
     case InstructionSet::kRiscv64:
       return Reg::Riscv64Core(machine_reg);
     case InstructionSet::kX86:
@@ -57,6 +59,8 @@ static Reg GetDwarfFpReg(InstructionSet isa, int machine_reg) {
       return Reg::ArmFp(machine_reg);
     case InstructionSet::kArm64:
       return Reg::Arm64Fp(machine_reg);
+    case InstructionSet::kLoongArch64:
+      return Reg::LoongArch64Fp(machine_reg);
     case InstructionSet::kRiscv64:
       return Reg::Riscv64Fp(machine_reg);
     case InstructionSet::kX86:
@@ -332,4 +336,3 @@ static void WriteDebugLocEntry(const MethodDebugInfo* method_info,
 }  // namespace art
 
 #endif  // ART_COMPILER_DEBUG_ELF_DEBUG_LOC_WRITER_H_
-

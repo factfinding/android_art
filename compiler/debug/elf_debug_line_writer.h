@@ -73,6 +73,9 @@ class ElfDebugLineWriter {
       case InstructionSet::kArm64:
         code_factor_bits_ = 2;  // 32-bit instructions
         break;
+      case InstructionSet::kLoongArch64:
+        code_factor_bits_ = 2;  // Fixed-width 32-bit base instructions.
+        break;
       case InstructionSet::kNone:
       case InstructionSet::kRiscv64:
       case InstructionSet::kX86:
@@ -280,4 +283,3 @@ class ElfDebugLineWriter {
 }  // namespace art
 
 #endif  // ART_COMPILER_DEBUG_ELF_DEBUG_LINE_WRITER_H_
-

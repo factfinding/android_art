@@ -89,6 +89,32 @@ static void WriteCIE(InstructionSet isa, /*inout*/ std::vector<uint8_t>* buffer)
       WriteCIE(is64bit, return_reg, opcodes, buffer);
       return;
     }
+    case InstructionSet::kLoongArch64: {
+      dwarf::DebugFrameOpCodeWriter<> opcodes;
+      opcodes.DefCFA(Reg::LoongArch64Core(3), 0);  // R3(SP).
+      // R4-R20 are caller-saved. R2(TP) and R21 are ABI-reserved;
+      // R22-R31 are callee-saved (R31 is ART's thread register).
+      for (int reg = 2; reg < 32; ++reg) {  // Skip R0(Zero), R1(RA).
+        if (reg == 3) {
+          continue;
+        }
+        if (reg >= 4 && reg <= 20) {
+          opcodes.Undefined(Reg::LoongArch64Core(reg));
+        } else {
+          opcodes.SameValue(Reg::LoongArch64Core(reg));
+        }
+      }
+      // F0-F23 are caller-saved; F24-F31 are callee-saved.
+      for (int reg = 0; reg < 32; ++reg) {
+        if (reg < 24) {
+          opcodes.Undefined(Reg::LoongArch64Fp(reg));
+        } else {
+          opcodes.SameValue(Reg::LoongArch64Fp(reg));
+        }
+      }
+      WriteCIE(is64bit, Reg::LoongArch64Core(1), opcodes, buffer);  // R1(RA).
+      return;
+    }
     case InstructionSet::kRiscv64: {
       dwarf::DebugFrameOpCodeWriter<> opcodes;
       opcodes.DefCFA(Reg::Riscv64Core(2), 0);  // X2(SP).
@@ -261,4 +287,3 @@ void WriteCFISection(ElfBuilder<ElfTypes>* builder,
 }  // namespace art
 
 #endif  // ART_COMPILER_DEBUG_ELF_DEBUG_FRAME_WRITER_H_
-
