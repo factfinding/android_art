@@ -439,6 +439,39 @@ ENTRY art_quick_method_exit_hook
   break 0
 END art_quick_method_exit_hook
 
+// a0 contains the receiver class and t5 points at the inline-cache metadata.
+// Cache updates are hints; racing stores may lose an entry but cannot affect
+// managed-code correctness. Fill the first empty slot and mark a full cache
+// megamorphic by overwriting its final slot.
+ENTRY art_quick_update_inline_cache
+#if (INLINE_CACHE_SIZE != 5)
+#error "INLINE_CACHE_SIZE not as expected."
+#endif
+  addi.d $t5, $t5, INLINE_CACHE_CLASSES_OFFSET
+  ld.wu $t6, $t5, 0
+  beqz $t6, 1f
+  ld.wu $t6, $t5, 4
+  beqz $t6, 2f
+  ld.wu $t6, $t5, 8
+  beqz $t6, 3f
+  ld.wu $t6, $t5, 12
+  beqz $t6, 4f
+  st.w $a0, $t5, 16
+  jirl $zero, $ra, 0
+1:
+  st.w $a0, $t5, 0
+  jirl $zero, $ra, 0
+2:
+  st.w $a0, $t5, 4
+  jirl $zero, $ra, 0
+3:
+  st.w $a0, $t5, 8
+  jirl $zero, $ra, 0
+4:
+  st.w $a0, $t5, 12
+  jirl $zero, $ra, 0
+END art_quick_update_inline_cache
+
 NO_ARG_RUNTIME_EXCEPTION_SAVE_EVERYTHING \
     art_quick_throw_null_pointer_exception, artThrowNullPointerExceptionFromCode
 NO_ARG_RUNTIME_EXCEPTION_SAVE_EVERYTHING art_quick_throw_div_zero, artThrowDivZeroFromCode
