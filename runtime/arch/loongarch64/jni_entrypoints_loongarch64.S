@@ -5,6 +5,41 @@
 
 #include "asm_support_loongarch64.S"
 
+.macro JNI_SAVE_MANAGED_ARGS_TRAMPOLINE name, cxx_name, arg1 = "none"
+  .extern \cxx_name
+ENTRY \name
+  SAVE_ALL_ARGS_INCREASE_FRAME 16
+  SAVE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  .ifnc \arg1, none
+    or $a0, \arg1, $zero
+  .endif
+  bl \cxx_name
+  RESTORE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  RESTORE_ALL_ARGS_DECREASE_FRAME 16
+  jirl $zero, $ra, 0
+END \name
+.endm
+
+.macro JNI_SAVE_RETURN_VALUE_TRAMPOLINE name, cxx_name, arg1, arg2 = "none"
+  .extern \cxx_name
+ENTRY \name
+  INCREASE_FRAME 32
+  st.d $a0, $sp, 0
+  fst.d $fa0, $sp, 8
+  SAVE_GPR $ra, 24
+  or $a0, \arg1, $zero
+  .ifnc \arg2, none
+    or $a1, \arg2, $zero
+  .endif
+  bl \cxx_name
+  ld.d $a0, $sp, 0
+  fld.d $fa0, $sp, 8
+  RESTORE_GPR $ra, 24
+  DECREASE_FRAME 32
+  jirl $zero, $ra, 0
+END \name
+.endm
+
 // Resolve a @CriticalNative method.  t0 carries the hidden tagged ArtMethod;
 // bit zero denotes a GenericJNI transition, which already owns a managed
 // frame and can use the ordinary dlsym stub.
@@ -133,3 +168,43 @@ ENTRY art_jni_dlsym_lookup_critical_stub
 .Lcritical_generic:
   b art_jni_dlsym_lookup_stub
 END art_jni_dlsym_lookup_critical_stub
+
+// JNI transition helpers preserve either all managed arguments or the native
+// return value while calling their C++ slow paths.
+JNI_SAVE_MANAGED_ARGS_TRAMPOLINE art_jni_read_barrier, artJniReadBarrier
+JNI_SAVE_MANAGED_ARGS_TRAMPOLINE art_jni_method_start, artJniMethodStart, xSELF
+JNI_SAVE_MANAGED_ARGS_TRAMPOLINE art_jni_method_entry_hook, artJniMethodEntryHook, xSELF
+JNI_SAVE_MANAGED_ARGS_TRAMPOLINE art_jni_monitored_method_start, artJniMonitoredMethodStart, xSELF
+JNI_SAVE_RETURN_VALUE_TRAMPOLINE art_jni_method_end, artJniMethodEnd, xSELF
+JNI_SAVE_RETURN_VALUE_TRAMPOLINE art_jni_monitored_method_end, artJniMonitoredMethodEnd, xSELF
+
+// The initial LoongArch64 implementation intentionally uses the runtime lock
+// helpers for all cases. Fast paths can be added after runtime validation.
+ENTRY art_jni_lock_object
+  b art_jni_lock_object_no_inline
+END art_jni_lock_object
+
+.extern artLockObjectFromCode
+ENTRY art_jni_lock_object_no_inline
+  SAVE_ALL_ARGS_INCREASE_FRAME 16
+  SAVE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  or $a0, $t0, $zero
+  or $a1, xSELF, $zero
+  bl artLockObjectFromCode
+  RESTORE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  bnez $a0, 1f
+  RESTORE_ALL_ARGS_DECREASE_FRAME 16
+  jirl $zero, $ra, 0
+1:
+  DECREASE_FRAME (ALL_ARGS_SIZE + 16)
+  or $a0, xSELF, $zero
+  bl artDeliverPendingExceptionFromCode
+  bl art_quick_do_long_jump
+  break 0
+END art_jni_lock_object_no_inline
+
+ENTRY art_jni_unlock_object
+  b art_jni_unlock_object_no_inline
+END art_jni_unlock_object
+
+JNI_SAVE_RETURN_VALUE_TRAMPOLINE art_jni_unlock_object_no_inline, artJniUnlockObject, $t0, xSELF
