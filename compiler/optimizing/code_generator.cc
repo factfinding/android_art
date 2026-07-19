@@ -16,6 +16,7 @@
 
 #include "code_generator.h"
 #include "base/globals.h"
+#include "driver/compiler_options.h"
 #include "mirror/method_type.h"
 
 #ifdef ART_ENABLE_CODEGEN_arm

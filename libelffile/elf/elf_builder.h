@@ -884,6 +884,8 @@ class ElfBuilder final {
         return InstructionSet::kThumb2;
       case EM_AARCH64:
         return InstructionSet::kArm64;
+      case EM_LOONGARCH:
+        return InstructionSet::kLoongArch64;
       case EM_RISCV:
         return InstructionSet::kRiscv64;
       case EM_386:
@@ -909,6 +911,11 @@ class ElfBuilder final {
       case InstructionSet::kArm64: {
         elf_header.e_machine = EM_AARCH64;
         elf_header.e_flags = 0;
+        break;
+      }
+      case InstructionSet::kLoongArch64: {
+        elf_header.e_machine = EM_LOONGARCH;
+        elf_header.e_flags = EF_LOONGARCH_ABI_DOUBLE_FLOAT | EF_LOONGARCH_OBJABI_V1;
         break;
       }
       case InstructionSet::kRiscv64: {

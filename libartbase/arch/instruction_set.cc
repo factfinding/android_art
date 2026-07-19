@@ -29,6 +29,7 @@ void InstructionSetAbort(InstructionSet isa) {
     case InstructionSet::kArm:
     case InstructionSet::kThumb2:
     case InstructionSet::kArm64:
+    case InstructionSet::kLoongArch64:
     case InstructionSet::kRiscv64:
     case InstructionSet::kX86:
     case InstructionSet::kX86_64:
@@ -45,6 +46,8 @@ const char* GetInstructionSetString(InstructionSet isa) {
       return "arm";
     case InstructionSet::kArm64:
       return "arm64";
+    case InstructionSet::kLoongArch64:
+      return "loongarch64";
     case InstructionSet::kRiscv64:
       return "riscv64";
     case InstructionSet::kX86:
@@ -63,6 +66,8 @@ InstructionSet GetInstructionSetFromString(const char* isa_str) {
     return InstructionSet::kArm;
   } else if (strcmp("arm64", isa_str) == 0) {
     return InstructionSet::kArm64;
+  } else if (strcmp("loongarch64", isa_str) == 0) {
+    return InstructionSet::kLoongArch64;
   } else if (strcmp("riscv64", isa_str) == 0) {
     return InstructionSet::kRiscv64;
   } else if (strcmp("x86", isa_str) == 0) {
@@ -96,6 +101,8 @@ std::vector<InstructionSet> GetSupportedInstructionSets(std::string* error_msg) 
       }
     case InstructionSet::kRiscv64:
       return {InstructionSet::kRiscv64};
+    case InstructionSet::kLoongArch64:
+      return {InstructionSet::kLoongArch64};
     case InstructionSet::kX86:
     case InstructionSet::kX86_64:
       if (zygote_kinds == "zygote64_32" || zygote_kinds == "zygote32_64") {
@@ -124,6 +131,8 @@ namespace instruction_set_details {
 // TODO: Should we require an extra page (RoundUp(SIZE) + gPageSize)?
 static_assert(ART_FRAME_SIZE_LIMIT < kArmStackOverflowReservedBytes, "Frame size limit too large");
 static_assert(ART_FRAME_SIZE_LIMIT < kArm64StackOverflowReservedBytes,
+              "Frame size limit too large");
+static_assert(ART_FRAME_SIZE_LIMIT < kLoongArch64StackOverflowReservedBytes,
               "Frame size limit too large");
 static_assert(ART_FRAME_SIZE_LIMIT < kRiscv64StackOverflowReservedBytes,
               "Frame size limit too large");

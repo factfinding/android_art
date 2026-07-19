@@ -71,6 +71,14 @@ struct ElfTypes64 {
 #define EF_RISCV_FLOAT_ABI_DOUBLE 0x4
 #endif
 
+#ifndef EM_LOONGARCH
+#define EM_LOONGARCH 258
+#endif
+#ifndef EF_LOONGARCH_ABI_DOUBLE_FLOAT
+#define EF_LOONGARCH_ABI_DOUBLE_FLOAT 0x3
+#define EF_LOONGARCH_OBJABI_V1 0x40
+#endif
+
 // Patching section type
 #define SHT_OAT_PATCH        SHT_LOUSER
 
