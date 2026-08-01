@@ -472,6 +472,38 @@ ENTRY art_quick_update_inline_cache
   jirl $zero, $ra, 0
 END art_quick_update_inline_cache
 
+// Entry from managed code for a non-trivial check-cast. Keep the initial
+// implementation on the architecture-neutral runtime path; this remains
+// correct for read barriers and moving collectors without a LoongArch fast
+// subtype check.
+.extern artInstanceOfFromCode
+.extern artThrowClassCastExceptionForObject
+ENTRY art_quick_check_instance_of
+  // Bit-string type checks use a null target class to request the exception
+  // path directly.
+  beqz $a1, .Lthrow_class_cast_exception
+
+  INCREASE_FRAME 32
+  SAVE_GPR $a0, 0
+  SAVE_GPR $a1, 8
+  SAVE_GPR $ra, 24
+  bl artInstanceOfFromCode
+  or $t0, $a0, $zero
+  RESTORE_GPR $a0, 0
+  RESTORE_GPR $a1, 8
+  RESTORE_GPR $ra, 24
+  DECREASE_FRAME 32
+  beqz $t0, .Lthrow_class_cast_exception
+  jirl $zero, $ra, 0
+
+.Lthrow_class_cast_exception:
+  SETUP_SAVE_ALL_CALLEE_SAVES_FRAME
+  or $a2, xSELF, $zero
+  bl artThrowClassCastExceptionForObject
+  bl art_quick_do_long_jump
+  break 0
+END art_quick_check_instance_of
+
 // Correct architecture-neutral object-array store slow path. The C++ helper
 // performs assignability checks, read barriers, heap poisoning and the write
 // barrier; a non-null result is the context for exception delivery.
