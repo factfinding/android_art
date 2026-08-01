@@ -3,6 +3,8 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  */
 
+#include <math.h>
+
 #include "entrypoints/quick/quick_default_init_entrypoints.h"
 #include "entrypoints/quick/quick_entrypoints.h"
 #include "entrypoints/quick/runtime_entrypoints_list.h"
@@ -33,7 +35,31 @@ void InitEntryPoints(JniEntryPoints* jpoints,
   qpoints->SetInstanceofNonTrivial(artInstanceOfFromCode);
   qpoints->SetCheckInstanceOf(art_quick_check_instance_of);
 
+  // Math operations without a LoongArch-specific quick implementation.
+  qpoints->SetFmod(fmod);
+  qpoints->SetFmodf(fmodf);
+  qpoints->SetCos(cos);
+  qpoints->SetSin(sin);
+  qpoints->SetAcos(acos);
+  qpoints->SetAsin(asin);
+  qpoints->SetAtan(atan);
+  qpoints->SetAtan2(atan2);
+  qpoints->SetPow(pow);
+  qpoints->SetCbrt(cbrt);
+  qpoints->SetCosh(cosh);
+  qpoints->SetExp(exp);
+  qpoints->SetExpm1(expm1);
+  qpoints->SetHypot(hypot);
+  qpoints->SetLog(log);
+  qpoints->SetLog10(log10);
+  qpoints->SetNextAfter(nextafter);
+  qpoints->SetSinh(sinh);
+  qpoints->SetTan(tan);
+  qpoints->SetTanh(tanh);
+
   UpdateReadBarrierEntrypoints(qpoints, /*is_active=*/false);
+  qpoints->SetReadBarrierSlow(artReadBarrierSlow);
+  qpoints->SetReadBarrierForRootSlow(artReadBarrierForRootSlow);
 }
 
 void UpdateLowOverheadTraceEntrypoints([[maybe_unused]] QuickEntryPoints* qpoints,
