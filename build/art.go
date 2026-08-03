@@ -169,6 +169,12 @@ func globalFlags(ctx android.LoadHookContext) ([]string, []string) {
 func deviceFlags(ctx android.LoadHookContext) []string {
 	var cflags []string
 	deviceFrameSizeLimit := 1744
+	if ctx.Config().DevicePrimaryArchType() == android.Loongarch64 {
+		// LoongArch64's ABI and stack alignment can require slightly larger
+		// frames for the same ART C++ code. Keep this well below the 8KiB
+		// stack-overflow gap while avoiding architecture-only LTO failures.
+		deviceFrameSizeLimit = 2048
+	}
 	if len(ctx.Config().SanitizeDevice()) > 0 {
 		deviceFrameSizeLimit = 7400
 	}
