@@ -570,6 +570,15 @@ ENTRY art_quick_compile_optimized
   jirl $zero, $ra, 0
 END art_quick_compile_optimized
 
+ENTRY art_quick_compile_baseline
+  SETUP_SAVE_EVERYTHING_FRAME
+  ld.d $a0, $sp, FRAME_SIZE_SAVE_EVERYTHING
+  or $a1, xSELF, $zero
+  bl artCompileBaseline
+  RESTORE_SAVE_EVERYTHING_FRAME
+  jirl $zero, $ra, 0
+END art_quick_compile_baseline
+
 .macro RETURN_OR_DELIVER_PENDING_EXCEPTION_AFTER_RESTORE
   ld.d $t0, xSELF, THREAD_EXCEPTION_OFFSET
   beqz $t0, .Lquick_return\@
