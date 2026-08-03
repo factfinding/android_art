@@ -1245,6 +1245,13 @@ CompiledMethod* OptimizingCompiler::JniCompile(uint32_t access_flags,
                                                uint32_t method_idx,
                                                const DexFile& dex_file,
                                                Handle<mirror::DexCache> dex_cache) const {
+  // LoongArch64 currently uses the generic JNI trampoline. The optimized JNI
+  // stub compiler needs an architecture-specific calling convention and macro
+  // assembler, neither of which is implemented yet.
+  if (GetCompilerOptions().GetInstructionSet() == InstructionSet::kLoongArch64) {
+    return nullptr;
+  }
+
   Runtime* runtime = Runtime::Current();
   ArenaAllocator allocator(runtime->GetArenaPool());
   ArenaStack arena_stack(runtime->GetArenaPool());
@@ -1358,6 +1365,12 @@ bool OptimizingCompiler::JitCompile(Thread* self,
   };
 
   if (UNLIKELY(method->IsNative())) {
+    // Keep LoongArch64 native methods on the generic JNI trampoline until the
+    // architecture has a JNI macro assembler.
+    if (compiler_options.GetInstructionSet() == InstructionSet::kLoongArch64) {
+      return false;
+    }
+
     // Use GenericJniTrampoline for critical native methods in debuggable runtimes. We don't
     // support calling method entry / exit hooks for critical native methods yet.
     // TODO(mythria): Add support for calling method entry / exit hooks in JITed stubs for critical
