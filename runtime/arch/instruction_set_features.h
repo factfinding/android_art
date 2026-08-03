@@ -28,6 +28,7 @@ namespace art HIDDEN {
 
 class ArmInstructionSetFeatures;
 class Arm64InstructionSetFeatures;
+class LoongArch64InstructionSetFeatures;
 class Riscv64InstructionSetFeatures;
 class X86InstructionSetFeatures;
 class X86_64InstructionSetFeatures;
@@ -120,6 +121,9 @@ class InstructionSetFeatures {
 
   // Down cast this Arm64InstructionFeatures.
   EXPORT const Arm64InstructionSetFeatures* AsArm64InstructionSetFeatures() const;
+
+  // Down cast this LoongArch64InstructionFeatures.
+  EXPORT const LoongArch64InstructionSetFeatures* AsLoongArch64InstructionSetFeatures() const;
 
   // Down cast this Riscv64InstructionFeatures.
   EXPORT const Riscv64InstructionSetFeatures* AsRiscv64InstructionSetFeatures() const;

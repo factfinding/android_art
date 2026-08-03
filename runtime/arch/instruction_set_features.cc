@@ -24,6 +24,7 @@
 #include "arm64/instruction_set_features_arm64.h"
 #include "base/casts.h"
 #include "base/utils.h"
+#include "loongarch64/instruction_set_features_loongarch64.h"
 #include "riscv64/instruction_set_features_riscv64.h"
 #include "x86/instruction_set_features_x86.h"
 #include "x86_64/instruction_set_features_x86_64.h"
@@ -38,6 +39,8 @@ std::unique_ptr<const InstructionSetFeatures> InstructionSetFeatures::FromVarian
       return ArmInstructionSetFeatures::FromVariant(variant, error_msg);
     case InstructionSet::kArm64:
       return Arm64InstructionSetFeatures::FromVariant(variant, error_msg);
+    case InstructionSet::kLoongArch64:
+      return LoongArch64InstructionSetFeatures::FromVariant(variant, error_msg);
     case InstructionSet::kRiscv64:
       return Riscv64InstructionSetFeatures::FromVariant(variant, error_msg);
     case InstructionSet::kX86:
@@ -90,6 +93,9 @@ std::unique_ptr<const InstructionSetFeatures> InstructionSetFeatures::FromBitmap
     case InstructionSet::kArm64:
       result = Arm64InstructionSetFeatures::FromBitmap(bitmap);
       break;
+    case InstructionSet::kLoongArch64:
+      result = LoongArch64InstructionSetFeatures::FromBitmap(bitmap);
+      break;
     case InstructionSet::kRiscv64:
       result = Riscv64InstructionSetFeatures::FromBitmap(bitmap);
       break;
@@ -115,6 +121,8 @@ std::unique_ptr<const InstructionSetFeatures> InstructionSetFeatures::FromCppDef
       return ArmInstructionSetFeatures::FromCppDefines();
     case InstructionSet::kArm64:
       return Arm64InstructionSetFeatures::FromCppDefines();
+    case InstructionSet::kLoongArch64:
+      return LoongArch64InstructionSetFeatures::FromCppDefines();
     case InstructionSet::kRiscv64:
       return Riscv64InstructionSetFeatures::FromCppDefines();
     case InstructionSet::kX86:
@@ -147,6 +155,8 @@ std::unique_ptr<const InstructionSetFeatures> InstructionSetFeatures::FromCpuInf
       return ArmInstructionSetFeatures::FromCpuInfo();
     case InstructionSet::kArm64:
       return Arm64InstructionSetFeatures::FromCpuInfo();
+    case InstructionSet::kLoongArch64:
+      return LoongArch64InstructionSetFeatures::FromCpuInfo();
     case InstructionSet::kRiscv64:
       return Riscv64InstructionSetFeatures::FromCpuInfo();
     case InstructionSet::kX86:
@@ -168,6 +178,8 @@ std::unique_ptr<const InstructionSetFeatures> InstructionSetFeatures::FromHwcap(
       return ArmInstructionSetFeatures::FromHwcap();
     case InstructionSet::kArm64:
       return Arm64InstructionSetFeatures::FromHwcap();
+    case InstructionSet::kLoongArch64:
+      return LoongArch64InstructionSetFeatures::FromHwcap();
     case InstructionSet::kRiscv64:
       return Riscv64InstructionSetFeatures::FromHwcap();
     case InstructionSet::kX86:
@@ -189,6 +201,8 @@ std::unique_ptr<const InstructionSetFeatures> InstructionSetFeatures::FromAssemb
       return ArmInstructionSetFeatures::FromAssembly();
     case InstructionSet::kArm64:
       return Arm64InstructionSetFeatures::FromAssembly();
+    case InstructionSet::kLoongArch64:
+      return LoongArch64InstructionSetFeatures::FromAssembly();
     case InstructionSet::kRiscv64:
       return Riscv64InstructionSetFeatures::FromAssembly();
     case InstructionSet::kX86:
@@ -210,6 +224,8 @@ std::unique_ptr<const InstructionSetFeatures> InstructionSetFeatures::FromCpuFea
       return ArmInstructionSetFeatures::FromCpuFeatures();
     case InstructionSet::kArm64:
       return Arm64InstructionSetFeatures::FromCpuFeatures();
+    case InstructionSet::kLoongArch64:
+      return LoongArch64InstructionSetFeatures::FromCpuFeatures();
     case InstructionSet::kRiscv64:
       return Riscv64InstructionSetFeatures::FromCpuFeatures();
     case InstructionSet::kX86:
@@ -286,6 +302,12 @@ const ArmInstructionSetFeatures* InstructionSetFeatures::AsArmInstructionSetFeat
 const Arm64InstructionSetFeatures* InstructionSetFeatures::AsArm64InstructionSetFeatures() const {
   DCHECK_EQ(InstructionSet::kArm64, GetInstructionSet());
   return down_cast<const Arm64InstructionSetFeatures*>(this);
+}
+
+const LoongArch64InstructionSetFeatures*
+InstructionSetFeatures::AsLoongArch64InstructionSetFeatures() const {
+  DCHECK_EQ(InstructionSet::kLoongArch64, GetInstructionSet());
+  return down_cast<const LoongArch64InstructionSetFeatures*>(this);
 }
 
 const Riscv64InstructionSetFeatures* InstructionSetFeatures::AsRiscv64InstructionSetFeatures()
