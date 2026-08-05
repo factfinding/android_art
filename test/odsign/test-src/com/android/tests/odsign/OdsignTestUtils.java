@@ -83,7 +83,8 @@ public class OdsignTestUtils {
     // libcore/libart/src/main/java/dalvik/system/VMRuntime.java.
     private static final Map<String, String> ABI_TO_INSTRUCTION_SET_MAP =
             Map.of("armeabi", "arm", "armeabi-v7a", "arm", "x86", "x86", "x86_64", "x86_64",
-                    "arm64-v8a", "arm64", "arm64-v8a-hwasan", "arm64", "riscv64", "riscv64");
+                    "arm64-v8a", "arm64", "arm64-v8a-hwasan", "arm64", "riscv64", "riscv64",
+                    "loongarch64", "loongarch64", "lp64d", "loongarch64");
 
     private final InstallUtilsHost mInstallUtils;
     private final TestInformation mTestInfo;
