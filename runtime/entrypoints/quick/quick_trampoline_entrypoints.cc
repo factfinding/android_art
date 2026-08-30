@@ -1483,7 +1483,11 @@ template<class T> class BuildNativeCallFrameStateMachine {
   static constexpr bool kAlignDoubleOnStack = false;
 #elif defined(__loongarch__)
   static constexpr bool kNativeSoftFloatAbi = false;
-  static constexpr bool kNativeSoftFloatAfterHardFloat = false;
+  // The LoongArch LP64D psABI passes floating-point arguments in GARs after
+  // all eight FARs have been consumed.  Sending them straight to the stack
+  // shifts every following mixed argument relative to a normal C callee (and
+  // to libffi, which implements the psABI correctly).
+  static constexpr bool kNativeSoftFloatAfterHardFloat = true;
   static constexpr size_t kNumNativeGprArgs = 8;  // A0-A7.
   static constexpr size_t kNumNativeFprArgs = 8;  // FA0-FA7.
 
