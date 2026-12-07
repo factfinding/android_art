@@ -278,43 +278,63 @@ END art_quick_osr_stub
 // surface through ART's C++ entrypoints before adding a LoongArch-specific
 // bump-pointer fast path; this keeps allocation, GC visibility and exception
 // delivery correct for every allocator configuration.
-.macro RETURN_OR_DELIVER_ALLOC_RESULT
-  RESTORE_SAVE_REFS_ONLY_FRAME
-  beqz $a0, .Lalloc_exception\@
+
+// Return, or deoptimize the caller if the debugger or a class redefinition asked
+// for it while the runtime call was running. a0 is the result.
+.macro DEOPT_OR_RETURN is_ref = 0
+  ld.wu $t0, xSELF, THREAD_DEOPT_CHECK_REQUIRED_OFFSET
+  bnez $t0, .Ldeopt_check\@
   jirl $zero, $ra, 0
-.Lalloc_exception\@:
+.Ldeopt_check\@:
+  SETUP_SAVE_EVERYTHING_FRAME
+  addi.d $a2, $zero, \is_ref
+  or $a1, $a0, $zero
+  or $a0, xSELF, $zero
+  bl artDeoptimizeIfNeeded              // (Thread*, uintptr_t, bool)
+  CFI_REMEMBER_STATE
+  bnez $a0, .Ldeopt\@
+  RESTORE_SAVE_EVERYTHING_FRAME
+  jirl $zero, $ra, 0
+.Ldeopt\@:
+  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_EVERYTHING
+  bl art_quick_do_long_jump             // (Context*)
+  break 0
+.endm
+
+// The returns of the downcall stubs below. They remove the refs-only frame.
+.macro RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
+  RESTORE_SAVE_REFS_ONLY_FRAME
+  CFI_REMEMBER_STATE
+  beqz $a0, .Lnull_exception\@
+  DEOPT_OR_RETURN 1
+.Lnull_exception\@:
+  CFI_RESTORE_STATE_AND_DEF_CFA 0
   DELIVER_PENDING_EXCEPTION
 .endm
 
-// No LoongArch deoptimization register protocol exists yet; allocation
-// helpers return either a non-null reference or leave a pending exception.
-.macro RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
-  RETURN_OR_DELIVER_ALLOC_RESULT
+.macro RETURN_OR_DEOPT_IF_INT_RESULT_IS_ZERO_OR_DELIVER
+  RESTORE_SAVE_REFS_ONLY_FRAME
+  CFI_REMEMBER_STATE
+  bnez $a0, .Lint_exception\@
+  DEOPT_OR_RETURN
+.Lint_exception\@:
+  CFI_RESTORE_STATE_AND_DEF_CFA 0
+  DELIVER_PENDING_EXCEPTION
 .endm
 
-// The generic field stubs below use the same slow-path convention as the
-// allocation stubs.  A full save-everything/deoptimization frame is still a
-// separate LoongArch task; these paths deliberately do not speculate or use
-// a register-only fast path before that ABI is available.
 .macro RETURN_OR_DEOPT_OR_DELIVER_PENDING_EXCEPTION is_ref = 0
   RESTORE_SAVE_REFS_ONLY_FRAME
   ld.d $t0, xSELF, THREAD_EXCEPTION_OFFSET
-  bnez $t0, .Lfield_exception\@
-  jirl $zero, $ra, 0
-.Lfield_exception\@:
+  CFI_REMEMBER_STATE
+  bnez $t0, .Lpending_exception\@
+  DEOPT_OR_RETURN \is_ref
+.Lpending_exception\@:
+  CFI_RESTORE_STATE_AND_DEF_CFA 0
   DELIVER_PENDING_EXCEPTION
 .endm
 
 .macro RETURN_REF_OR_DEOPT_OR_DELIVER_PENDING_EXCEPTION
   RETURN_OR_DEOPT_OR_DELIVER_PENDING_EXCEPTION 1
-.endm
-
-.macro RETURN_OR_DEOPT_IF_INT_RESULT_IS_ZERO_OR_DELIVER
-  RESTORE_SAVE_REFS_ONLY_FRAME
-  bnez $a0, .Lint_exception\@
-  jirl $zero, $ra, 0
-.Lint_exception\@:
-  DELIVER_PENDING_EXCEPTION
 .endm
 
 .macro ONE_ARG_DOWNCALL name, entrypoint, return
@@ -505,22 +525,98 @@ ENTRY art_quick_check_instance_of
   break 0
 END art_quick_check_instance_of
 
-// Correct architecture-neutral object-array store slow path. The C++ helper
-// performs assignability checks, read barriers, heap poisoning and the write
-// barrier; a non-null result is the context for exception delivery.
-.extern artAputObjectFromCode
-ENTRY art_quick_aput_obj
-  SETUP_SAVE_REFS_ONLY_FRAME
-  or $a3, xSELF, $zero
-  bl artAputObjectFromCode
-  CFI_REMEMBER_STATE
-  bnez $a0, 1f
-  RESTORE_SAVE_REFS_ONLY_FRAME
-  jirl $zero, $ra, 0
+#ifdef USE_READ_BARRIER
+// Baker read barrier for a reference field: mark the reference if the holder is gray.
+// The lock word must be read before the reference. Clobbers t5 and ra.
+.macro LOAD_CLASS_REF_WITH_READ_BARRIER dest, obj, offset, mark_function
+  ld.w $t5, \obj, MIRROR_OBJECT_LOCK_WORD_OFFSET
+  dbar DBAR_ACQUIRE
+  ld.wu \dest, \obj, \offset
+  UNPOISON_HEAP_REF \dest
+  BRANCH_IF_BIT_CLEAR $t5, $t5, LOCK_WORD_READ_BARRIER_STATE_SHIFT, 1f
+  bl \mark_function
 1:
-  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_REFS_ONLY
-  bl art_quick_do_long_jump
+.endm
+#endif  // USE_READ_BARRIER
+
+// Store a reference into an object array. The caller has checked the array for null
+// and the index.
+//   a0: array, a1: index, a2: value
+.extern artIsAssignableFromCode
+.extern artThrowArrayStoreException
+ENTRY art_quick_aput_obj
+  beqz $a2, .Laput_obj_null
+#if defined(USE_READ_BARRIER) && !defined(USE_BAKER_READ_BARRIER)
+#error "Only Baker read barriers are implemented."
+#endif
+#ifdef USE_READ_BARRIER
+  ld.w $t5, xSELF, THREAD_IS_GC_MARKING_OFFSET
+  bnez $t5, .Laput_obj_gc_marking
+#endif  // USE_READ_BARRIER
+  ld.wu $a3, $a0, MIRROR_OBJECT_CLASS_OFFSET
+  UNPOISON_HEAP_REF $a3
+  ld.wu $a3, $a3, MIRROR_CLASS_COMPONENT_TYPE_OFFSET
+  UNPOISON_HEAP_REF $a3
+  ld.wu $a4, $a2, MIRROR_OBJECT_CLASS_OFFSET
+  UNPOISON_HEAP_REF $a4
+.Laput_obj_check_types:
+  // The value's class is the array's component type: trivially assignable.
+  bne $a3, $a4, .Laput_obj_check_assignability
+.Laput_obj_store:
+  alsl.d $a3, $a1, $a0, 2
+  POISON_HEAP_REF $a2
+  st.w $a2, $a3, MIRROR_OBJECT_ARRAY_DATA_OFFSET
+  ld.d $a3, xSELF, THREAD_CARD_TABLE_OFFSET
+  srli.d $a0, $a0, CARD_TABLE_CARD_SHIFT
+  stx.b $a3, $a0, $a3
+  jirl $zero, $ra, 0
+
+.Laput_obj_null:
+  alsl.d $a3, $a1, $a0, 2
+  st.w $zero, $a3, MIRROR_OBJECT_ARRAY_DATA_OFFSET
+  jirl $zero, $ra, 0
+
+.Laput_obj_check_assignability:
+  INCREASE_FRAME 32
+  SAVE_GPR $a0, 0
+  SAVE_GPR $a1, 8
+  SAVE_GPR $a2, 16
+  SAVE_GPR_CFI $ra, 1, 24
+  or $a0, $a3, $zero
+  or $a1, $a4, $zero
+  bl artIsAssignableFromCode
+  or $t0, $a0, $zero
+  RESTORE_GPR $a0, 0
+  RESTORE_GPR $a1, 8
+  RESTORE_GPR $a2, 16
+  RESTORE_GPR_CFI $ra, 1, 24
+  DECREASE_FRAME 32
+  bnez $t0, .Laput_obj_store
+
+  CFI_REMEMBER_STATE
+  SETUP_SAVE_ALL_CALLEE_SAVES_FRAME
+  or $a1, $a2, $zero
+  or $a2, xSELF, $zero
+  bl artThrowArrayStoreException        // (Object*, Object*, Thread*)
+  bl art_quick_do_long_jump             // (Context*)
   break 0
+  CFI_RESTORE_STATE_AND_DEF_CFA 0
+
+#ifdef USE_READ_BARRIER
+.Laput_obj_gc_marking:
+  // The mark entrypoints preserve everything except their own register and ra.
+  or $t6, $ra, $zero
+  .cfi_register 1, 18
+  LOAD_CLASS_REF_WITH_READ_BARRIER $a3, $a0, MIRROR_OBJECT_CLASS_OFFSET, \
+      art_quick_read_barrier_mark_reg07
+  LOAD_CLASS_REF_WITH_READ_BARRIER $a3, $a3, MIRROR_CLASS_COMPONENT_TYPE_OFFSET, \
+      art_quick_read_barrier_mark_reg07
+  LOAD_CLASS_REF_WITH_READ_BARRIER $a4, $a2, MIRROR_OBJECT_CLASS_OFFSET, \
+      art_quick_read_barrier_mark_reg08
+  or $ra, $t6, $zero
+  .cfi_restore 1
+  b .Laput_obj_check_types
+#endif  // USE_READ_BARRIER
 END art_quick_aput_obj
 
 NO_ARG_RUNTIME_EXCEPTION_SAVE_EVERYTHING \
@@ -617,6 +713,174 @@ ENTRY art_quick_invoke_custom
   RETURN_OR_DELIVER_PENDING_EXCEPTION_AFTER_RESTORE
 END art_quick_invoke_custom
 
+// Mark the reference in \reg and return the marked reference in \reg. All other
+// registers are preserved, except ra, which the call itself changes.
+//
+// \slot is the offset of \reg in the frame of the slow path, or -1 if \reg is
+// callee-saved and the C++ code preserves it:
+//   0-191: fa0-fa7 and ft0-ft15, 192-255: a0-a7, 256-311: t0-t6, 312: ra,
+//   320: t7, 328: t8.
+.extern artReadBarrierMark
+.macro READ_BARRIER_MARK_REG name, reg, slot
+ENTRY \name
+  beqz \reg, .Lrb_return\@
+  INCREASE_FRAME 16
+  SAVE_GPR $t7, 0
+  SAVE_GPR $t8, 8
+  ld.w $t7, \reg, MIRROR_OBJECT_LOCK_WORD_OFFSET
+  BRANCH_IF_BIT_SET $t8, $t7, LOCK_WORD_MARK_BIT_SHIFT, .Lrb_restore\@
+  // Both state bits set: the lock word is a forwarding address.
+  slli.w $t8, $t7, 1
+  and $t8, $t8, $t7
+  CFI_REMEMBER_STATE
+  bge $t8, $zero, .Lrb_mark\@
+#if LOCK_WORD_STATE_FORWARDING_ADDRESS != 3 || LOCK_WORD_STATE_SHIFT != 30
+#error "The forwarding address state is expected to be both top bits."
+#endif
+  slli.w $t8, $t7, LOCK_WORD_STATE_FORWARDING_ADDRESS_SHIFT
+  .if \slot >= 320
+    bstrpick.d $t8, $t8, 31, 0
+    st.d $t8, $sp, (\slot - 320)
+  .else
+    bstrpick.d \reg, $t8, 31, 0
+  .endif
+.Lrb_restore\@:
+  RESTORE_GPR $t7, 0
+  RESTORE_GPR $t8, 8
+  DECREASE_FRAME 16
+.Lrb_return\@:
+  jirl $zero, $ra, 0
+
+.Lrb_mark\@:
+  CFI_RESTORE_STATE_AND_DEF_CFA 16
+  INCREASE_FRAME 320
+  SAVE_FPR $fa0, 0
+  SAVE_FPR $fa1, 8
+  SAVE_FPR $fa2, 16
+  SAVE_FPR $fa3, 24
+  SAVE_FPR $fa4, 32
+  SAVE_FPR $fa5, 40
+  SAVE_FPR $fa6, 48
+  SAVE_FPR $fa7, 56
+  SAVE_FPR $ft0, 64
+  SAVE_FPR $ft1, 72
+  SAVE_FPR $ft2, 80
+  SAVE_FPR $ft3, 88
+  SAVE_FPR $ft4, 96
+  SAVE_FPR $ft5, 104
+  SAVE_FPR $ft6, 112
+  SAVE_FPR $ft7, 120
+  SAVE_FPR $ft8, 128
+  SAVE_FPR $ft9, 136
+  SAVE_FPR $ft10, 144
+  SAVE_FPR $ft11, 152
+  SAVE_FPR $ft12, 160
+  SAVE_FPR $ft13, 168
+  SAVE_FPR $ft14, 176
+  SAVE_FPR $ft15, 184
+  SAVE_GPR $a0, 192
+  SAVE_GPR $a1, 200
+  SAVE_GPR $a2, 208
+  SAVE_GPR $a3, 216
+  SAVE_GPR $a4, 224
+  SAVE_GPR $a5, 232
+  SAVE_GPR $a6, 240
+  SAVE_GPR $a7, 248
+  SAVE_GPR $t0, 256
+  SAVE_GPR $t1, 264
+  SAVE_GPR $t2, 272
+  SAVE_GPR $t3, 280
+  SAVE_GPR $t4, 288
+  SAVE_GPR $t5, 296
+  SAVE_GPR $t6, 304
+  SAVE_GPR_CFI $ra, 1, 312
+  .if \slot >= 320
+    ld.d $a0, $sp, \slot
+  .else
+    or $a0, \reg, $zero
+  .endif
+  bl artReadBarrierMark
+  .if \slot >= 0
+    st.d $a0, $sp, \slot
+  .else
+    or \reg, $a0, $zero
+  .endif
+  RESTORE_FPR $fa0, 0
+  RESTORE_FPR $fa1, 8
+  RESTORE_FPR $fa2, 16
+  RESTORE_FPR $fa3, 24
+  RESTORE_FPR $fa4, 32
+  RESTORE_FPR $fa5, 40
+  RESTORE_FPR $fa6, 48
+  RESTORE_FPR $fa7, 56
+  RESTORE_FPR $ft0, 64
+  RESTORE_FPR $ft1, 72
+  RESTORE_FPR $ft2, 80
+  RESTORE_FPR $ft3, 88
+  RESTORE_FPR $ft4, 96
+  RESTORE_FPR $ft5, 104
+  RESTORE_FPR $ft6, 112
+  RESTORE_FPR $ft7, 120
+  RESTORE_FPR $ft8, 128
+  RESTORE_FPR $ft9, 136
+  RESTORE_FPR $ft10, 144
+  RESTORE_FPR $ft11, 152
+  RESTORE_FPR $ft12, 160
+  RESTORE_FPR $ft13, 168
+  RESTORE_FPR $ft14, 176
+  RESTORE_FPR $ft15, 184
+  RESTORE_GPR $a0, 192
+  RESTORE_GPR $a1, 200
+  RESTORE_GPR $a2, 208
+  RESTORE_GPR $a3, 216
+  RESTORE_GPR $a4, 224
+  RESTORE_GPR $a5, 232
+  RESTORE_GPR $a6, 240
+  RESTORE_GPR $a7, 248
+  RESTORE_GPR $t0, 256
+  RESTORE_GPR $t1, 264
+  RESTORE_GPR $t2, 272
+  RESTORE_GPR $t3, 280
+  RESTORE_GPR $t4, 288
+  RESTORE_GPR $t5, 296
+  RESTORE_GPR $t6, 304
+  RESTORE_GPR_CFI $ra, 1, 312
+  RESTORE_GPR $t7, 320
+  RESTORE_GPR $t8, 328
+  DECREASE_FRAME 336
+  jirl $zero, $ra, 0
+END \name
+.endm
+
+// There is no entrypoint for zero, ra, tp, sp, r21 and the thread register. The
+// entrypoint of s7 (r30) does not fit in the thread's table and takes slot 0.
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg04, $a0, 192
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg05, $a1, 200
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg06, $a2, 208
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg07, $a3, 216
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg08, $a4, 224
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg09, $a5, 232
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg10, $a6, 240
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg11, $a7, 248
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg12, $t0, 256
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg13, $t1, 264
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg14, $t2, 272
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg15, $t3, 280
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg16, $t4, 288
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg17, $t5, 296
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg18, $t6, 304
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg19, $t7, 320
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg20, $t8, 328
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg22, $fp, -1
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg23, $s0, -1
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg24, $s1, -1
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg25, $s2, -1
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg26, $s3, -1
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg27, $s4, -1
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg28, $s5, -1
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg29, $s6, -1
+READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg30, $s7, -1
+
 #include "arch/quick_alloc_entrypoints.S"
 GENERATE_ALL_ALLOC_ENTRYPOINTS
 
@@ -643,17 +907,22 @@ ONE_ARG_DOWNCALL art_quick_resolve_method_type, artResolveMethodTypeFromCode, \
 ONE_ARG_DOWNCALL art_quick_resolve_string, artResolveStringFromCode, \
                  RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
 
-// Monitor operations use the runtime implementation until a LoongArch
-// thin-lock fast path is added.  Both variants are retained because ART
-// selects the no-inline form when lock tracing is enabled.
-ONE_ARG_DOWNCALL art_quick_lock_object, artLockObjectFromCode, \
-                 RETURN_OR_DEOPT_OR_DELIVER_PENDING_EXCEPTION
+// Monitor operations. The no-inline variants are the slow paths of the others and the
+// entrypoints ART installs when lock tracing is enabled.
+ENTRY art_quick_lock_object
+  LOCK_OBJECT_FAST_PATH $a0, art_quick_lock_object_no_inline, 1
+END art_quick_lock_object
 ONE_ARG_DOWNCALL art_quick_lock_object_no_inline, artLockObjectFromCode, \
-                 RETURN_OR_DEOPT_OR_DELIVER_PENDING_EXCEPTION
-ONE_ARG_DOWNCALL art_quick_unlock_object, artUnlockObjectFromCode, \
-                 RETURN_OR_DEOPT_OR_DELIVER_PENDING_EXCEPTION
+                 RETURN_OR_DEOPT_IF_INT_RESULT_IS_ZERO_OR_DELIVER
+ENTRY art_quick_unlock_object
+  UNLOCK_OBJECT_FAST_PATH $a0, art_quick_unlock_object_no_inline, 1
+END art_quick_unlock_object
 ONE_ARG_DOWNCALL art_quick_unlock_object_no_inline, artUnlockObjectFromCode, \
-                 RETURN_OR_DEOPT_OR_DELIVER_PENDING_EXCEPTION
+                 RETURN_OR_DEOPT_IF_INT_RESULT_IS_ZERO_OR_DELIVER
+
+// a0: payload, a1: array.
+TWO_ARG_DOWNCALL art_quick_handle_fill_data, artHandleFillArrayDataFromCode, \
+                 RETURN_OR_DEOPT_IF_INT_RESULT_IS_ZERO_OR_DELIVER
 
 // Proxy calls use a refs-and-args frame so a moving GC can update the receiver
 // and all managed arguments while the runtime reflects into the invocation
@@ -799,10 +1068,23 @@ INVOKE_TRAMPOLINE art_quick_invoke_direct_trampoline_with_access_check, artInvok
 INVOKE_TRAMPOLINE art_quick_invoke_super_trampoline_with_access_check, artInvokeSuperTrampolineWithAccessCheck
 INVOKE_TRAMPOLINE art_quick_invoke_virtual_trampoline_with_access_check, artInvokeVirtualTrampolineWithAccessCheck
 
-// t0 carries the hidden interface ArtMethod argument on the quick ABI. A
-// table lookup fast path can be added later; this correct slow path lets the
-// runtime populate and use the conflict table without allocating r21.
+// Resolve an IMT conflict. a0 is the conflict method, whose data pointer is the
+// ImtConflictTable: pairs of interface method and target, ended by a null pair. t0 is
+// the hidden argument with the interface method.
 ENTRY art_quick_imt_conflict_trampoline
+  ld.d $t1, $a0, ART_METHOD_JNI_OFFSET_64       // ImtConflictTable*
+.Limt_table_iterate:
+  ld.d $t2, $t1, 0                              // Interface method.
+  beq $t2, $t0, .Limt_table_found
+  addi.d $t1, $t1, 16
+  bnez $t2, .Limt_table_iterate                 // A null entry ends the table.
+  b .Limt_table_conflict
+.Limt_table_found:
+  ld.d $a0, $t1, 8                              // Target method.
+  ld.d $t1, $a0, ART_METHOD_QUICK_CODE_OFFSET_64
+  jirl $zero, $t1, 0
+.Limt_table_conflict:
+  // Let the runtime populate the table and find the target.
   or $a0, $t0, $zero
   INVOKE_TRAMPOLINE_BODY artInvokeInterfaceTrampoline
 END art_quick_imt_conflict_trampoline

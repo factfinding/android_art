@@ -403,6 +403,98 @@
   st.d $sp, xSELF, THREAD_TOP_QUICK_FRAME_OFFSET
 .endm
 
+// Heap poisoning negates references; keep them zero-extended.
+.macro POISON_HEAP_REF ref
+#ifdef USE_HEAP_POISONING
+  sub.w \ref, $zero, \ref
+  bstrpick.d \ref, \ref, 31, 0
+#endif  // USE_HEAP_POISONING
+.endm
+
+.macro UNPOISON_HEAP_REF ref
+#ifdef USE_HEAP_POISONING
+  sub.w \ref, $zero, \ref
+  bstrpick.d \ref, \ref, 31, 0
+#endif  // USE_HEAP_POISONING
+.endm
+
+// \tmp may be \reg.
+.macro BRANCH_IF_BIT_CLEAR tmp, reg, bit, dest
+  bstrpick.d \tmp, \reg, \bit, \bit
+  beqz \tmp, \dest
+.endm
+
+.macro BRANCH_IF_BIT_SET tmp, reg, bit, dest
+  bstrpick.d \tmp, \reg, \bit, \bit
+  bnez \tmp, \dest
+.endm
+
+// Memory barrier hints, as used by Linux and LLVM. Bit 4 selects an ordering
+// barrier; bits 3-0 exclude earlier loads, earlier stores, later loads and later
+// stores. Cores without the hints execute every dbar as a full barrier.
+#define DBAR_FULL        0x10
+#define DBAR_RELEASE     0x12  // Earlier loads and stores before later stores.
+#define DBAR_ACQUIRE     0x14  // Earlier loads before later loads and stores.
+#define DBAR_STORE_STORE 0x1a  // Earlier stores before later stores.
+
+// Thin lock fast paths. They use t1-t4; t0 may hold \obj. A successful LL/SC pair is
+// a full barrier on LoongArch, so neither needs a dbar.
+#define LOCK_WORD_GC_STATE_LAST_BIT (LOCK_WORD_GC_STATE_SHIFT + LOCK_WORD_GC_STATE_SIZE - 1)
+#define LOCK_WORD_THIN_LOCK_COUNT_LAST_BIT \
+    (LOCK_WORD_THIN_LOCK_COUNT_SHIFT + LOCK_WORD_THIN_LOCK_COUNT_SIZE - 1)
+#if LOCK_WORD_GC_STATE_SHIFT != (LOCK_WORD_THIN_LOCK_COUNT_SHIFT + LOCK_WORD_THIN_LOCK_COUNT_SIZE)
+#error "The thin lock count and GC state bits are expected to be adjacent."
+#endif
+
+.macro LOCK_OBJECT_FAST_PATH obj, slow_lock, can_be_null
+  ld.w $t1, xSELF, THREAD_ID_OFFSET
+  .if \can_be_null
+    beqz \obj, \slow_lock
+  .endif
+1:
+  ll.w $t2, \obj, MIRROR_OBJECT_LOCK_WORD_OFFSET
+  // If unlocked, store the thread id with a count of 0 and the same GC bits.
+  xor $t3, $t2, $t1
+  or $t4, $t2, $zero
+  bstrins.w $t4, $zero, LOCK_WORD_GC_STATE_LAST_BIT, LOCK_WORD_GC_STATE_SHIFT
+  beqz $t4, 2f
+  // Otherwise it must be a thin lock (state 0) of this thread; increment the count.
+  or $t4, $t3, $zero
+  bstrins.w $t4, $zero, LOCK_WORD_GC_STATE_LAST_BIT, LOCK_WORD_THIN_LOCK_COUNT_SHIFT
+  bnez $t4, \slow_lock
+  lu12i.w $t3, (LOCK_WORD_THIN_LOCK_COUNT_ONE >> 12)
+  add.w $t3, $t2, $t3
+  bstrpick.d $t4, $t3, LOCK_WORD_THIN_LOCK_COUNT_LAST_BIT, LOCK_WORD_THIN_LOCK_COUNT_SHIFT
+  beqz $t4, \slow_lock          // The count overflowed.
+2:
+  sc.w $t3, \obj, MIRROR_OBJECT_LOCK_WORD_OFFSET
+  beqz $t3, 1b
+  jirl $zero, $ra, 0
+.endm
+
+.macro UNLOCK_OBJECT_FAST_PATH obj, slow_unlock, can_be_null
+  ld.w $t1, xSELF, THREAD_ID_OFFSET
+  .if \can_be_null
+    beqz \obj, \slow_unlock
+  .endif
+1:
+  ll.w $t2, \obj, MIRROR_OBJECT_LOCK_WORD_OFFSET
+  // If locked once by this thread, store 0 with the same GC bits.
+  xor $t3, $t2, $t1
+  or $t4, $t3, $zero
+  bstrins.w $t4, $zero, LOCK_WORD_GC_STATE_LAST_BIT, LOCK_WORD_GC_STATE_SHIFT
+  beqz $t4, 2f
+  // Otherwise it must be a thin lock (state 0) of this thread; decrement the count.
+  bstrins.w $t4, $zero, LOCK_WORD_THIN_LOCK_COUNT_LAST_BIT, LOCK_WORD_THIN_LOCK_COUNT_SHIFT
+  bnez $t4, \slow_unlock
+  lu12i.w $t3, (LOCK_WORD_THIN_LOCK_COUNT_ONE >> 12)
+  sub.w $t3, $t2, $t3
+2:
+  sc.w $t3, \obj, MIRROR_OBJECT_LOCK_WORD_OFFSET
+  beqz $t3, 1b
+  jirl $zero, $ra, 0
+.endm
+
 // Deliver Thread::Current()->exception_. The stub's own frame must be gone and ra
 // must hold its managed return PC. Only the all-callee-saves frame spills fs0-fs7,
 // so the long jump needs it to return their values to a native caller.

@@ -20,36 +20,12 @@
 #include "dex/code_item_accessors-inl.h"
 #include "dex/dex_instruction-inl.h"
 #include "common_throws.h"
-#include "handle_scope-inl.h"
-#include "mirror/array.h"
 #include "mirror/object-inl.h"
-#include "mirror/object_array-inl.h"
 #include "nth_caller_visitor.h"
 #include "thread.h"
 #include "well_known_classes.h"
 
 namespace art HIDDEN {
-
-// Architecture-neutral slow path for ports that do not yet have an
-// optimized object-array store entrypoint. The handles keep both references
-// valid if assignability checking or exception construction suspends.
-extern "C" Context* artAputObjectFromCode(mirror::Array* array,
-                                           int32_t index,
-                                           mirror::Object* value,
-                                           Thread* self)
-    REQUIRES_SHARED(Locks::mutator_lock_) {
-  ScopedQuickEntrypointChecks sqec(self);
-  StackHandleScope<2> hs(self);
-  Handle<mirror::Array> h_array(hs.NewHandle(array));
-  Handle<mirror::Object> h_value(hs.NewHandle(value));
-  h_array->AsObjectArray<mirror::Object>()->Set(index, h_value.Get());
-  if (LIKELY(!self->IsExceptionPending())) {
-    return nullptr;
-  }
-  std::unique_ptr<Context> context = self->QuickDeliverException();
-  DCHECK(context != nullptr);
-  return context.release();
-}
 
 // Deliver an exception that's pending on thread helping set up a callee save frame on the way.
 extern "C" Context* artDeliverPendingExceptionFromCode(Thread* self)
