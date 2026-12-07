@@ -1388,14 +1388,12 @@ bool Jit::IgnoreSamplesForMethod(ArtMethod* method) REQUIRES_SHARED(Locks::mutat
     // We do not want to compile such methods.
     return true;
   }
+  if (kRuntimeISA == InstructionSet::kLoongArch64) {
+    // There is no LoongArch64 code generator yet. Nterp and the generic JNI trampoline report
+    // hot methods again and again, so do not enqueue compilations that can only fail.
+    return true;
+  }
   if (method->IsNative()) {
-    // LoongArch64 does not yet have the calling convention and macro assembler
-    // needed for optimized JNI stubs. Its generic JNI trampoline handles native
-    // methods, so do not repeatedly enqueue unsupported JNI compilations.
-    if (kRuntimeISA == InstructionSet::kLoongArch64) {
-      return true;
-    }
-
     ObjPtr<mirror::Class> klass = method->GetDeclaringClass();
     if (klass == GetClassRoot<mirror::MethodHandle>() ||
         klass == GetClassRoot<mirror::VarHandle>()) {
