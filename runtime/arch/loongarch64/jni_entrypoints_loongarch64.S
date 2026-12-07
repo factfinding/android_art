@@ -9,12 +9,12 @@
   .extern \cxx_name
 ENTRY \name
   SAVE_ALL_ARGS_INCREASE_FRAME 16
-  SAVE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  SAVE_GPR_CFI $ra, 1, (ALL_ARGS_SIZE + 8)
   .ifnc \arg1, none
     or $a0, \arg1, $zero
   .endif
   bl \cxx_name
-  RESTORE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  RESTORE_GPR_CFI $ra, 1, (ALL_ARGS_SIZE + 8)
   RESTORE_ALL_ARGS_DECREASE_FRAME 16
   jirl $zero, $ra, 0
 END \name
@@ -26,7 +26,7 @@ ENTRY \name
   INCREASE_FRAME 32
   st.d $a0, $sp, 0
   fst.d $fa0, $sp, 8
-  SAVE_GPR $ra, 24
+  SAVE_GPR_CFI $ra, 1, 24
   or $a0, \arg1, $zero
   .ifnc \arg2, none
     or $a1, \arg2, $zero
@@ -34,7 +34,7 @@ ENTRY \name
   bl \cxx_name
   ld.d $a0, $sp, 0
   fld.d $fa0, $sp, 8
-  RESTORE_GPR $ra, 24
+  RESTORE_GPR_CFI $ra, 1, 24
   DECREASE_FRAME 32
   jirl $zero, $ra, 0
 END \name
@@ -51,13 +51,13 @@ ENTRY art_jni_dlsym_lookup_critical_stub
   // outgoing stack-argument area (rounded to a 16-byte multiple).
   SAVE_ALL_ARGS_INCREASE_FRAME 16
   SAVE_GPR $t0, ALL_ARGS_SIZE
-  SAVE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  SAVE_GPR_CFI $ra, 1, (ALL_ARGS_SIZE + 8)
   or $a0, $t0, $zero
   or $a1, $ra, $zero
   bl artCriticalNativeFrameSize
   or $t2, $a0, $zero
   RESTORE_GPR $t0, ALL_ARGS_SIZE
-  RESTORE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  RESTORE_GPR_CFI $ra, 1, (ALL_ARGS_SIZE + 8)
   RESTORE_ALL_ARGS_DECREASE_FRAME 16
 
   // Reserve a refs-and-args frame plus a 16-byte gap below it. Move overflow
@@ -187,14 +187,15 @@ END art_jni_lock_object
 .extern artLockObjectFromCode
 ENTRY art_jni_lock_object_no_inline
   SAVE_ALL_ARGS_INCREASE_FRAME 16
-  SAVE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  SAVE_GPR_CFI $ra, 1, (ALL_ARGS_SIZE + 8)
   or $a0, $t0, $zero
   or $a1, xSELF, $zero
   bl artLockObjectFromCode
-  RESTORE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  RESTORE_GPR_CFI $ra, 1, (ALL_ARGS_SIZE + 8)
   bnez $a0, 1f
   RESTORE_ALL_ARGS_DECREASE_FRAME 16
   jirl $zero, $ra, 0
+  .cfi_adjust_cfa_offset (ALL_ARGS_SIZE + 16)
 1:
   DECREASE_FRAME (ALL_ARGS_SIZE + 16)
   or $a0, xSELF, $zero

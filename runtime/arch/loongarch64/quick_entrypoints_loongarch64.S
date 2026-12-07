@@ -10,12 +10,13 @@
 // therefore already occupy the locations expected by quick code.
 .macro INVOKE_STUB_CREATE_FRAME
   INCREASE_FRAME 48
-  SAVE_GPR xSELF, 8
+  SAVE_GPR_CFI xSELF, 31, 8
   SAVE_GPR $a4, 16
   SAVE_GPR $a5, 24
-  SAVE_GPR $fp, 32
-  SAVE_GPR $ra, 40
+  SAVE_GPR_CFI $fp, 22, 32
+  SAVE_GPR_CFI $ra, 1, 40
   addi.d $fp, $sp, 32
+  .cfi_def_cfa 22, 16
   addi.d $t0, $a2, 15
   srli.d $t0, $t0, 4
   slli.d $t0, $t0, 4
@@ -36,11 +37,12 @@
 
 .macro INVOKE_STUB_RETURN
   addi.d $sp, $fp, -32
-  RESTORE_GPR xSELF, 8
+  .cfi_def_cfa 3, 48
+  RESTORE_GPR_CFI xSELF, 31, 8
   RESTORE_GPR $a4, 16
   RESTORE_GPR $a5, 24
-  RESTORE_GPR $fp, 32
-  RESTORE_GPR $ra, 40
+  RESTORE_GPR_CFI $fp, 22, 32
+  RESTORE_GPR_CFI $ra, 1, 40
   DECREASE_FRAME 48
   ld.bu $t0, $a5, 0
   addi.d $t1, $zero, 'V'
@@ -211,7 +213,7 @@ ENTRY art_quick_osr_stub
   SAVE_FPR $fs5, 64
   SAVE_FPR $fs6, 72
   SAVE_FPR $fs7, 80
-  SAVE_GPR $fp, 88
+  SAVE_GPR_CFI $fp, 22, 88
   SAVE_GPR $s0, 96
   SAVE_GPR $s1, 104
   SAVE_GPR $s2, 112
@@ -220,12 +222,15 @@ ENTRY art_quick_osr_stub
   SAVE_GPR $s5, 136
   SAVE_GPR $s6, 144
   SAVE_GPR $s7, 152
-  SAVE_GPR xSELF, 160
-  SAVE_GPR $ra, 168
+  SAVE_GPR_CFI xSELF, 31, 160
+  SAVE_GPR_CFI $ra, 1, 168
   addi.d $fp, $sp, 88
+  .cfi_def_cfa 22, 88
   or xSELF, $a5, $zero
+  CFI_REMEMBER_STATE
   bl .Losr_entry
 
+  .cfi_def_cfa 3, 176
   RESTORE_GPR $a3, 16
   RESTORE_FPR $fs0, 24
   RESTORE_FPR $fs1, 32
@@ -235,7 +240,7 @@ ENTRY art_quick_osr_stub
   RESTORE_FPR $fs5, 64
   RESTORE_FPR $fs6, 72
   RESTORE_FPR $fs7, 80
-  RESTORE_GPR $fp, 88
+  RESTORE_GPR_CFI $fp, 22, 88
   RESTORE_GPR $s0, 96
   RESTORE_GPR $s1, 104
   RESTORE_GPR $s2, 112
@@ -244,13 +249,15 @@ ENTRY art_quick_osr_stub
   RESTORE_GPR $s5, 136
   RESTORE_GPR $s6, 144
   RESTORE_GPR $s7, 152
-  RESTORE_GPR xSELF, 160
-  RESTORE_GPR $ra, 168
+  RESTORE_GPR_CFI xSELF, 31, 160
+  RESTORE_GPR_CFI $ra, 1, 168
   DECREASE_FRAME 176
   st.d $a0, $a3, 0
   jirl $zero, $ra, 0
 
 .Losr_entry:
+  .cfi_restore_state
+  .cfi_def_cfa 22, 88
   // Build the OSR method frame below this wrapper and copy its slots
   // backward, preserving overlap with the source snapshot.
   addi.d $t1, $sp, -8
@@ -405,10 +412,12 @@ ENTRY art_quick_method_entry_hook
   or $a1, xSELF, $zero
   or $a2, $sp, $zero
   bl artMethodEntryHook
+  CFI_REMEMBER_STATE
   bnez $a0, 1f
   RESTORE_SAVE_EVERYTHING_FRAME
   jirl $zero, $ra, 0
 1:
+  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_EVERYTHING
   bl art_quick_do_long_jump
   break 0
 END art_quick_method_entry_hook
@@ -421,10 +430,12 @@ ENTRY art_quick_method_exit_hook
   addi.d $a1, $sp, FRAME_SIZE_SAVE_EVERYTHING
   or $a0, xSELF, $zero
   bl artMethodExitHook
+  CFI_REMEMBER_STATE
   bnez $a0, 1f
   RESTORE_SAVE_EVERYTHING_FRAME
   jirl $zero, $ra, 0
 1:
+  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_EVERYTHING
   bl art_quick_do_long_jump
   break 0
 END art_quick_method_exit_hook
@@ -476,12 +487,12 @@ ENTRY art_quick_check_instance_of
   INCREASE_FRAME 32
   SAVE_GPR $a0, 0
   SAVE_GPR $a1, 8
-  SAVE_GPR $ra, 24
+  SAVE_GPR_CFI $ra, 1, 24
   bl artInstanceOfFromCode
   or $t0, $a0, $zero
   RESTORE_GPR $a0, 0
   RESTORE_GPR $a1, 8
-  RESTORE_GPR $ra, 24
+  RESTORE_GPR_CFI $ra, 1, 24
   DECREASE_FRAME 32
   beqz $t0, .Lthrow_class_cast_exception
   jirl $zero, $ra, 0
@@ -502,10 +513,12 @@ ENTRY art_quick_aput_obj
   SETUP_SAVE_REFS_ONLY_FRAME
   or $a3, xSELF, $zero
   bl artAputObjectFromCode
+  CFI_REMEMBER_STATE
   bnez $a0, 1f
   RESTORE_SAVE_REFS_ONLY_FRAME
   jirl $zero, $ra, 0
 1:
+  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_REFS_ONLY
   bl art_quick_do_long_jump
   break 0
 END art_quick_aput_obj
@@ -541,10 +554,12 @@ ENTRY art_quick_test_suspend
   SETUP_SAVE_EVERYTHING_FRAME RUNTIME_SAVE_EVERYTHING_FOR_SUSPEND_CHECK_METHOD_OFFSET
   or $a0, xSELF, $zero
   bl artTestSuspendFromCode
+  CFI_REMEMBER_STATE
   bnez $a0, .Ltest_suspend_deoptimize
   RESTORE_SAVE_EVERYTHING_FRAME
   jirl $zero, $ra, 0
 .Ltest_suspend_deoptimize:
+  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_EVERYTHING
   bl art_quick_do_long_jump
   break 0
 END art_quick_test_suspend
@@ -659,6 +674,7 @@ END art_quick_proxy_invoke_handler
 ENTRY art_quick_generic_jni_trampoline
   SETUP_SAVE_REFS_AND_ARGS_FRAME_WITH_METHOD_IN_A0
   or $fp, $sp, $zero
+  .cfi_def_cfa_register 22
 
   // GENERIC_JNI_TRAMPOLINE_RESERVED_AREA is 5120 bytes, larger than an
   // addi immediate; materialize it without using r21.
@@ -700,8 +716,10 @@ ENTRY art_quick_generic_jni_trampoline
   movfr2gr.d $a2, $fa0
   bl artQuickGenericJniEndTrampoline
   ld.d $t0, xSELF, THREAD_EXCEPTION_OFFSET
+  CFI_REMEMBER_STATE
   bnez $t0, .Lgeneric_jni_exception
   or $sp, $fp, $zero
+  .cfi_def_cfa_register 3
   RESTORE_SAVE_REFS_AND_ARGS_FRAME
   movgr2fr.d $fa0, $a0
   jirl $zero, $ra, 0
@@ -710,6 +728,7 @@ ENTRY art_quick_generic_jni_trampoline
   // fp remains the managed-frame SP both before and after the native call. Keep
   // the native method's frame and deliver from an all-callee-saves frame below it.
   or $sp, $fp, $zero
+  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_REFS_AND_ARGS
   DELIVER_PENDING_EXCEPTION
 END art_quick_generic_jni_trampoline
 

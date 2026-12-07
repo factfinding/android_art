@@ -11,16 +11,13 @@
 // frames; r21 is deliberately never used.
 ENTRY ExecuteSwitchImplAsm
   INCREASE_FRAME 16
-  SAVE_GPR $s7, 0
-  .cfi_rel_offset 30, 0
-  SAVE_GPR $ra, 8
-  .cfi_rel_offset 1, 8
+  SAVE_GPR_CFI $s7, 30, 0
+  SAVE_GPR_CFI $ra, 1, 8
   or $s7, $a2, $zero
+  CFI_DEFINE_DEX_PC_WITH_OFFSET(4 /* a0 */, 30 /* s7 */, 0)
   jirl $ra, $a1, 0
-  RESTORE_GPR $s7, 0
-  .cfi_restore 30
-  RESTORE_GPR $ra, 8
-  .cfi_restore 1
+  RESTORE_GPR_CFI $s7, 30, 0
+  RESTORE_GPR_CFI $ra, 1, 8
   DECREASE_FRAME 16
   jirl $zero, $ra, 0
 END ExecuteSwitchImplAsm
@@ -30,8 +27,8 @@ END ExecuteSwitchImplAsm
 // routed to the runnable helper instead.
 ENTRY art_jni_dlsym_lookup_stub
   SAVE_ALL_ARGS_INCREASE_FRAME 16
-  SAVE_GPR $fp, ALL_ARGS_SIZE
-  SAVE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  SAVE_GPR_CFI $fp, 22, ALL_ARGS_SIZE
+  SAVE_GPR_CFI $ra, 1, (ALL_ARGS_SIZE + 8)
   addi.d $fp, $sp, ALL_ARGS_SIZE
 
   or $a0, xSELF, $zero
@@ -53,8 +50,8 @@ ENTRY art_jni_dlsym_lookup_stub
   bl artFindNativeMethodRunnable
 .Llookup_done:
   or $t0, $a0, $zero
-  RESTORE_GPR $fp, ALL_ARGS_SIZE
-  RESTORE_GPR $ra, (ALL_ARGS_SIZE + 8)
+  RESTORE_GPR_CFI $fp, 22, ALL_ARGS_SIZE
+  RESTORE_GPR_CFI $ra, 1, (ALL_ARGS_SIZE + 8)
   RESTORE_ALL_ARGS_DECREASE_FRAME 16
   beqz $t0, .Llookup_return
   jirl $zero, $t0, 0

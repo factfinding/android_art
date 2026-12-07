@@ -7,6 +7,7 @@
 #define ART_RUNTIME_ARCH_LOONGARCH64_ASM_SUPPORT_LOONGARCH64_S_
 
 #include "asm_support_loongarch64.h"
+#include "interpreter/cfi_asm_support.h"
 
 // ART Thread register. r2/$tp remains the ELF TLS pointer and r21 is reserved.
 #define xSELF $s8
@@ -48,6 +49,29 @@
 
 .macro RESTORE_FPR reg, offset
   fld.d \reg, $sp, \offset
+.endm
+
+// Spills described to the unwinder. Clang only takes DWARF register numbers in
+// LoongArch CFI directives: rN is N and fN is 32 + N.
+.macro SAVE_GPR_CFI reg, dwarf, offset
+  st.d \reg, $sp, \offset
+  .cfi_rel_offset \dwarf, \offset
+.endm
+
+.macro RESTORE_GPR_CFI reg, dwarf, offset
+  ld.d \reg, $sp, \offset
+  .cfi_restore \dwarf
+.endm
+
+.macro CFI_REMEMBER_STATE
+  .cfi_remember_state
+.endm
+
+// Set the CFA explicitly, because tools differ in whether it belongs to the
+// remembered state. The offset is relative to $sp.
+.macro CFI_RESTORE_STATE_AND_DEF_CFA offset
+  .cfi_restore_state
+  .cfi_def_cfa 3, \offset
 .endm
 
 .macro LOAD_RUNTIME_INSTANCE reg
@@ -98,6 +122,10 @@
   DECREASE_FRAME (ALL_ARGS_SIZE + \extra)
 .endm
 
+// The frames below only describe ra to the unwinder, since the stubs leave the
+// other callee-saves unchanged. GenericJNI uses fp as its frame pointer, so the
+// refs-and-args frame also describes fp.
+
 // refs-and-args frame (208 bytes): ArtMethod*, fa0-fa7, a1-a7,
 // fp/s0-s7, ra. r2/$tp, r21 and r31/$s8 are never spilled.
 .macro SETUP_SAVE_REFS_AND_ARGS_FRAME_INTERNAL
@@ -116,7 +144,7 @@
   SAVE_GPR $a5, 104
   SAVE_GPR $a6, 112
   SAVE_GPR $a7, 120
-  SAVE_GPR $fp, 128
+  SAVE_GPR_CFI $fp, 22, 128
   SAVE_GPR $s0, 136
   SAVE_GPR $s1, 144
   SAVE_GPR $s2, 152
@@ -125,7 +153,7 @@
   SAVE_GPR $s5, 176
   SAVE_GPR $s6, 184
   SAVE_GPR $s7, 192
-  SAVE_GPR $ra, 200
+  SAVE_GPR_CFI $ra, 1, 200
 .endm
 
 .macro RESTORE_SAVE_REFS_AND_ARGS_FRAME
@@ -144,7 +172,7 @@
   RESTORE_GPR $a5, 104
   RESTORE_GPR $a6, 112
   RESTORE_GPR $a7, 120
-  RESTORE_GPR $fp, 128
+  RESTORE_GPR_CFI $fp, 22, 128
   RESTORE_GPR $s0, 136
   RESTORE_GPR $s1, 144
   RESTORE_GPR $s2, 152
@@ -153,7 +181,7 @@
   RESTORE_GPR $s5, 176
   RESTORE_GPR $s6, 184
   RESTORE_GPR $s7, 192
-  RESTORE_GPR $ra, 200
+  RESTORE_GPR_CFI $ra, 1, 200
   DECREASE_FRAME FRAME_SIZE_SAVE_REFS_AND_ARGS
 .endm
 
@@ -188,7 +216,7 @@
   SAVE_GPR $s5, 64
   SAVE_GPR $s6, 72
   SAVE_GPR $s7, 80
-  SAVE_GPR $ra, 88
+  SAVE_GPR_CFI $ra, 1, 88
   LOAD_RUNTIME_INSTANCE $t0
   ld.d $t0, $t0, RUNTIME_SAVE_REFS_ONLY_METHOD_OFFSET
   st.d $t0, $sp, 0
@@ -205,7 +233,7 @@
   RESTORE_GPR $s5, 64
   RESTORE_GPR $s6, 72
   RESTORE_GPR $s7, 80
-  RESTORE_GPR $ra, 88
+  RESTORE_GPR_CFI $ra, 1, 88
   DECREASE_FRAME FRAME_SIZE_SAVE_REFS_ONLY
 .endm
 
@@ -276,7 +304,7 @@
   SAVE_GPR $s6, 456
   SAVE_GPR $s7, 464
   .if \save_ra
-    SAVE_GPR $ra, 472
+    SAVE_GPR_CFI $ra, 1, 472
   .endif
   LOAD_RUNTIME_INSTANCE $t0
   ld.d $t0, $t0, \runtime_method_offset
@@ -343,7 +371,7 @@
   RESTORE_GPR $s5, 448
   RESTORE_GPR $s6, 456
   RESTORE_GPR $s7, 464
-  RESTORE_GPR $ra, 472
+  RESTORE_GPR_CFI $ra, 1, 472
   DECREASE_FRAME FRAME_SIZE_SAVE_EVERYTHING
 .endm
 
@@ -368,7 +396,7 @@
   SAVE_GPR $s5, 128
   SAVE_GPR $s6, 136
   SAVE_GPR $s7, 144
-  SAVE_GPR $ra, 152
+  SAVE_GPR_CFI $ra, 1, 152
   LOAD_RUNTIME_INSTANCE $t0
   ld.d $t0, $t0, RUNTIME_SAVE_ALL_CALLEE_SAVES_METHOD_OFFSET
   st.d $t0, $sp, 0
