@@ -14,6 +14,9 @@
 
 .macro ENTRY name
   .hidden \name
+  // Only function symbols are kept in the mini debug info. DumpNativeStack looks for AOT code at a
+  // PC without a name, and that aborts the runtime if the current method is interpreted.
+  .type \name, @function
   .global \name
   .balign 16
 \name:
