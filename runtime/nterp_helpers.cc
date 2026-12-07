@@ -113,6 +113,12 @@ static constexpr size_t NterpGetFrameEntrySize(InstructionSet isa) {
       core_spills = arm64::Arm64CalleeSaveFrame::GetCoreSpills(CalleeSaveType::kSaveAllCalleeSaves);
       fp_spills = arm64::Arm64CalleeSaveFrame::GetFpSpills(CalleeSaveType::kSaveAllCalleeSaves);
       break;
+    case InstructionSet::kLoongArch64:
+      core_spills = loongarch64::LoongArch64CalleeSaveFrame::GetCoreSpills(
+          CalleeSaveType::kSaveAllCalleeSaves);
+      fp_spills = loongarch64::LoongArch64CalleeSaveFrame::GetFpSpills(
+          CalleeSaveType::kSaveAllCalleeSaves);
+      break;
     case InstructionSet::kRiscv64:
       core_spills =
           riscv64::Riscv64CalleeSaveFrame::GetCoreSpills(CalleeSaveType::kSaveAllCalleeSaves);

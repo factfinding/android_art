@@ -506,12 +506,12 @@ cc_defaults {
         },
         loongarch64: {
             srcs: [
+                ":libart_mterp.loongarch64",
                 "arch/loongarch64/context_loongarch64.cc",
                 "arch/loongarch64/entrypoints_init_loongarch64.cc",
                 "arch/loongarch64/fault_handler_loongarch64.cc",
                 "arch/loongarch64/jni_entrypoints_loongarch64.S",
                 "arch/loongarch64/native_entrypoints_loongarch64.S",
-                "arch/loongarch64/nterp_disabled_loongarch64.cc",
                 "arch/loongarch64/quick_entrypoints_loongarch64.S",
                 "arch/loongarch64/thread_loongarch64.cc",
                 "interpreter/mterp/nterp.cc",
@@ -1321,6 +1321,20 @@ genrule {
     out: ["mterp_armng.S"],
     srcs: [
         "interpreter/mterp/armng/*.S",
+    ],
+    tool_files: [
+        "interpreter/mterp/gen_mterp.py",
+        "interpreter/mterp/common/gen_setup.py",
+        ":art_libdexfile_dex_instruction_list_header",
+    ],
+    cmd: "$(location interpreter/mterp/gen_mterp.py) $(out) $(in)",
+}
+
+genrule {
+    name: "libart_mterp.loongarch64",
+    out: ["mterp_loongarch64.S"],
+    srcs: [
+        "interpreter/mterp/loongarch64/*.S",
     ],
     tool_files: [
         "interpreter/mterp/gen_mterp.py",

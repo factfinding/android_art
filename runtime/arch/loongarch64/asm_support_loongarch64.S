@@ -63,6 +63,16 @@
   .cfi_restore \dwarf
 .endm
 
+.macro SAVE_FPR_CFI reg, dwarf, offset
+  fst.d \reg, $sp, \offset
+  .cfi_rel_offset \dwarf, \offset
+.endm
+
+.macro RESTORE_FPR_CFI reg, dwarf, offset
+  fld.d \reg, $sp, \offset
+  .cfi_restore \dwarf
+.endm
+
 .macro CFI_REMEMBER_STATE
   .cfi_remember_state
 .endm
@@ -72,6 +82,21 @@
 .macro CFI_RESTORE_STATE_AND_DEF_CFA offset
   .cfi_restore_state
   .cfi_def_cfa 3, \offset
+.endm
+
+.macro CFI_DEF_CFA_BREG_PLUS_UCONST reg, offset, size
+  .if (((\offset) < -0x40) || ((\offset) >= 0x40))
+    .error "Unsupported offset"
+  .endif
+  .if ((\size) < 0)
+    .error "Unsupported size, negative"
+  .elseif ((\size) < 0x80)
+    CFI_DEF_CFA_BREG_PLUS_UCONST_1_1(\reg, \offset, \size)
+  .elseif ((\size) < 0x4000)
+    CFI_DEF_CFA_BREG_PLUS_UCONST_1_2(\reg, \offset, \size)
+  .else
+    .error "Unsupported size, too large"
+  .endif
 .endm
 
 .macro LOAD_RUNTIME_INSTANCE reg
@@ -493,6 +518,99 @@
   sc.w $t3, \obj, MIRROR_OBJECT_LOCK_WORD_OFFSET
   beqz $t3, 1b
   jirl $zero, $ra, 0
+.endm
+
+// Argument registers only, for runtime calls from the nterp entry. The CFA of an
+// nterp frame does not depend on sp, so no CFI is needed.
+.macro SPILL_ALL_ARGUMENTS
+#if (FRAME_SIZE_SAVE_ARGS_ONLY != 128)
+#error "FRAME_SIZE_SAVE_ARGS_ONLY(LoongArch64) not as expected."
+#endif
+  addi.d $sp, $sp, -FRAME_SIZE_SAVE_ARGS_ONLY
+  st.d $a0, $sp, 0
+  st.d $a1, $sp, 8
+  st.d $a2, $sp, 16
+  st.d $a3, $sp, 24
+  st.d $a4, $sp, 32
+  st.d $a5, $sp, 40
+  st.d $a6, $sp, 48
+  st.d $a7, $sp, 56
+  fst.d $fa0, $sp, 64
+  fst.d $fa1, $sp, 72
+  fst.d $fa2, $sp, 80
+  fst.d $fa3, $sp, 88
+  fst.d $fa4, $sp, 96
+  fst.d $fa5, $sp, 104
+  fst.d $fa6, $sp, 112
+  fst.d $fa7, $sp, 120
+.endm
+
+.macro RESTORE_ALL_ARGUMENTS
+  ld.d $a0, $sp, 0
+  ld.d $a1, $sp, 8
+  ld.d $a2, $sp, 16
+  ld.d $a3, $sp, 24
+  ld.d $a4, $sp, 32
+  ld.d $a5, $sp, 40
+  ld.d $a6, $sp, 48
+  ld.d $a7, $sp, 56
+  fld.d $fa0, $sp, 64
+  fld.d $fa1, $sp, 72
+  fld.d $fa2, $sp, 80
+  fld.d $fa3, $sp, 88
+  fld.d $fa4, $sp, 96
+  fld.d $fa5, $sp, 104
+  fld.d $fa6, $sp, 112
+  fld.d $fa7, $sp, 120
+  addi.d $sp, $sp, FRAME_SIZE_SAVE_ARGS_ONLY
+.endm
+
+// Spill layout of an nterp frame. It must match the descending register order
+// QuickMethodFrameInfo implies for kSaveAllCalleeSaves: ra on top, then s7..s0 and
+// fp, then fs7..fs0.
+.macro SETUP_NTERP_SAVE_CALLEE_SAVES
+#if (NTERP_SIZE_SAVE_CALLEE_SAVES != 8 * (8 + 9 + 1))
+#error "NTERP_SIZE_SAVE_CALLEE_SAVES(LoongArch64) size not as expected."
+#endif
+  SAVE_FPR_CFI $fs0, 56, 0
+  SAVE_FPR_CFI $fs1, 57, 8
+  SAVE_FPR_CFI $fs2, 58, 16
+  SAVE_FPR_CFI $fs3, 59, 24
+  SAVE_FPR_CFI $fs4, 60, 32
+  SAVE_FPR_CFI $fs5, 61, 40
+  SAVE_FPR_CFI $fs6, 62, 48
+  SAVE_FPR_CFI $fs7, 63, 56
+  SAVE_GPR_CFI $fp, 22, 64
+  SAVE_GPR_CFI $s0, 23, 72
+  SAVE_GPR_CFI $s1, 24, 80
+  SAVE_GPR_CFI $s2, 25, 88
+  SAVE_GPR_CFI $s3, 26, 96
+  SAVE_GPR_CFI $s4, 27, 104
+  SAVE_GPR_CFI $s5, 28, 112
+  SAVE_GPR_CFI $s6, 29, 120
+  SAVE_GPR_CFI $s7, 30, 128
+  SAVE_GPR_CFI $ra, 1, 136
+.endm
+
+.macro RESTORE_NTERP_SAVE_CALLEE_SAVES
+  RESTORE_FPR_CFI $fs0, 56, 0
+  RESTORE_FPR_CFI $fs1, 57, 8
+  RESTORE_FPR_CFI $fs2, 58, 16
+  RESTORE_FPR_CFI $fs3, 59, 24
+  RESTORE_FPR_CFI $fs4, 60, 32
+  RESTORE_FPR_CFI $fs5, 61, 40
+  RESTORE_FPR_CFI $fs6, 62, 48
+  RESTORE_FPR_CFI $fs7, 63, 56
+  RESTORE_GPR_CFI $fp, 22, 64
+  RESTORE_GPR_CFI $s0, 23, 72
+  RESTORE_GPR_CFI $s1, 24, 80
+  RESTORE_GPR_CFI $s2, 25, 88
+  RESTORE_GPR_CFI $s3, 26, 96
+  RESTORE_GPR_CFI $s4, 27, 104
+  RESTORE_GPR_CFI $s5, 28, 112
+  RESTORE_GPR_CFI $s6, 29, 120
+  RESTORE_GPR_CFI $s7, 30, 128
+  RESTORE_GPR_CFI $ra, 1, 136
 .endm
 
 // Deliver Thread::Current()->exception_. The stub's own frame must be gone and ra

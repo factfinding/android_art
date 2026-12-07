@@ -22,6 +22,8 @@ class LoongArch64Context final : public Context {
   void FillCalleeSaves(uint8_t* frame, const QuickMethodFrameInfo& frame_info) override;
   void SetSP(uintptr_t value) override { SetGPR(SP, value); }
   void SetPC(uintptr_t value) override { SetGPR(kPC, value); }
+  // xPC of nterp.
+  void SetNterpDexPC(uintptr_t dex_pc_ptr) override { SetGPR(S1, dex_pc_ptr); }
   void SetArg0(uintptr_t value) override { SetGPR(A0, value); }
 
   bool IsAccessibleGPR(uint32_t reg) override {

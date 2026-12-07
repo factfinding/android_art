@@ -27,6 +27,10 @@
 #define FRAME_SIZE_SAVE_REFS_AND_ARGS    208
 #define FRAME_SIZE_SAVE_EVERYTHING       480
 
+// Nterp spills the same registers as the all-callee-saves frame, without the
+// ArtMethod* and padding slots: fs0-fs7, fp, s0-s7 and ra.
+#define NTERP_SIZE_SAVE_CALLEE_SAVES     144
+
 // Native-ABI argument save area: a0-a7 followed by fa0-fa7.
 #define ALL_ARGS_SIZE                    128
 

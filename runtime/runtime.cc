@@ -1954,6 +1954,11 @@ bool Runtime::Init(RuntimeArgumentMap&& runtime_options_in) {
       // Historical note: Installing stack protection was not playing well with Valgrind.
       implicit_so_checks_ = true;
       break;
+    case InstructionSet::kLoongArch64:
+      // There is no compiled code yet. Only nterp relies on the implicit checks.
+      implicit_null_checks_ = interpreter::IsNterpSupported();
+      implicit_so_checks_ = interpreter::IsNterpSupported();
+      break;
     default:
       // Keep the defaults.
       break;

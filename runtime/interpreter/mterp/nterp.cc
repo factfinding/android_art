@@ -19,6 +19,7 @@
  */
 #include "nterp.h"
 
+#include "android-base/properties.h"
 #include "arch/instruction_set.h"
 #include "base/quasi_atomic.h"
 #include "class_linker-inl.h"
@@ -46,6 +47,13 @@ bool IsNterpSupported() {
     case InstructionSet::kThumb2:
     case InstructionSet::kArm64:
       return kReserveMarkingRegister && !kUseTableLookupReadBarrier;
+    case InstructionSet::kLoongArch64: {
+      // Off by default while nterp is being validated on this architecture. The value must
+      // not change during the life of the process; the zygote passes it on to the apps.
+      static const bool enabled =
+          android::base::GetBoolProperty("dalvik.vm.loongarch64.nterp", /*default_value=*/false);
+      return enabled;
+    }
     case InstructionSet::kRiscv64:
       return true;
     case InstructionSet::kX86:

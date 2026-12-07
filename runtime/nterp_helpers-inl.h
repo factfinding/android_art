@@ -44,9 +44,12 @@ ALWAYS_INLINE inline uint32_t GetNterpFastPathFlags(std::string_view shorty,
 
   // Check for nterp invoke fast-path based on shorty.
   const bool no_float_return = shorty[0] != 'F' && shorty[0] != 'D';
-  if (isa != InstructionSet::kRiscv64 && all_parameters_are_reference_or_int && no_float_return) {
-    nterp_flags |= kAccNterpInvokeFastPathFlag;
-  } else if (isa == InstructionSet::kRiscv64 && all_parameters_are_reference && no_float_return) {
+  // The managed ABIs of LoongArch64 and RISC-V pass `int` sign-extended and references
+  // zero-extended, so the fast path, which does not look at the shorty, only takes references.
+  const bool is_int_sign_extended =
+      isa == InstructionSet::kLoongArch64 || isa == InstructionSet::kRiscv64;
+  if (no_float_return &&
+      (is_int_sign_extended ? all_parameters_are_reference : all_parameters_are_reference_or_int)) {
     nterp_flags |= kAccNterpInvokeFastPathFlag;
   }
   return nterp_flags;
