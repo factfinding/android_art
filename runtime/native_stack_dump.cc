@@ -22,7 +22,7 @@
 
 #include <stdio.h>
 
-#include "art_method.h"
+#include "art_method-inl.h"
 
 // For DumpNativeStack.
 #include <unwindstack/AndroidUnwinder.h>
@@ -52,6 +52,8 @@
 #include "base/utils.h"
 #include "class_linker.h"
 #include "entrypoints/runtime_asm_entrypoints.h"
+#include "jit/jit.h"
+#include "jit/jit_code_cache.h"
 #include "oat/oat_quick_method_header.h"
 #include "runtime.h"
 #include "thread-current-inl.h"
@@ -285,6 +287,20 @@ static void Addr2line(const std::string& map_src,
   Drain(2U, prefix, pipe, os);
 }
 
+// Whether ArtMethod::GetOatQuickMethodHeader() can be asked about `pc`, which may be anywhere: code
+// without a symbol, such as a PLT entry, has no name either. For a method that is not compiled, it
+// aborts if the PC is not in quick code.
+static bool MayBeInQuickCode(ArtMethod* method, uintptr_t pc)
+    REQUIRES_SHARED(Locks::mutator_lock_) {
+  if (method->IsRuntimeMethod() || method->IsProxyMethod() || method->IsNative()) {
+    return true;
+  }
+  jit::Jit* jit = Runtime::Current()->GetJit();
+  return OatQuickMethodHeader::IsNterpPc(pc) ||
+         (jit != nullptr && jit->GetCodeCache()->ContainsPc(reinterpret_cast<const void*>(pc))) ||
+         method->GetOatMethodQuickCode(kRuntimePointerSize) != nullptr;
+}
+
 static bool RunCommand(const std::string& cmd) {
   FILE* stream = popen(cmd.c_str(), "r");
   if (stream) {
@@ -399,7 +415,9 @@ void DumpNativeStack(std::ostream& os,
         if (!map_info->name().empty()) {
           try_addr2line = true;
         }
-      } else if (current_method != nullptr && holds_mutator_lock) {
+      } else if (current_method != nullptr &&
+                 holds_mutator_lock &&
+                 MayBeInQuickCode(current_method, frame.pc)) {
         const OatQuickMethodHeader* header = current_method->GetOatQuickMethodHeader(frame.pc);
         if (header != nullptr) {
           const void* start_of_code = header->GetCode();
