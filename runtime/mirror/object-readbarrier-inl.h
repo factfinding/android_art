@@ -119,6 +119,13 @@ inline uint32_t Object::GetReadBarrierState(uintptr_t* fake_address_dependency) 
   std::atomic_signal_fence(std::memory_order_acquire);
   uint32_t rb_state = lw.ReadBarrierState();
   return rb_state;
+#elif defined(__loongarch__)
+  // LoongArch may reorder the following reference load with this load; `dbar 0x14` orders
+  // earlier loads before later loads and stores.
+  LockWord lw = GetLockWord(false);
+  *fake_address_dependency = 0;
+  __asm__ __volatile__("dbar 0x14" : : : "memory");
+  return lw.ReadBarrierState();
 #else
   UNUSED(fake_address_dependency);
   LOG(FATAL) << "Unsupported architecture.";
