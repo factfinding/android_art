@@ -272,15 +272,11 @@ END art_quick_osr_stub
 // bump-pointer fast path; this keeps allocation, GC visibility and exception
 // delivery correct for every allocator configuration.
 .macro RETURN_OR_DELIVER_ALLOC_RESULT
-  bnez $a0, .Lalloc_return\@
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
-.Lalloc_return\@:
   RESTORE_SAVE_REFS_ONLY_FRAME
-  movgr2fr.d $fa0, $a0
+  beqz $a0, .Lalloc_exception\@
   jirl $zero, $ra, 0
+.Lalloc_exception\@:
+  DELIVER_PENDING_EXCEPTION
 .endm
 
 // No LoongArch deoptimization register protocol exists yet; allocation
@@ -294,15 +290,12 @@ END art_quick_osr_stub
 // separate LoongArch task; these paths deliberately do not speculate or use
 // a register-only fast path before that ABI is available.
 .macro RETURN_OR_DEOPT_OR_DELIVER_PENDING_EXCEPTION is_ref = 0
+  RESTORE_SAVE_REFS_ONLY_FRAME
   ld.d $t0, xSELF, THREAD_EXCEPTION_OFFSET
   bnez $t0, .Lfield_exception\@
-  RESTORE_SAVE_REFS_ONLY_FRAME
   jirl $zero, $ra, 0
 .Lfield_exception\@:
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
+  DELIVER_PENDING_EXCEPTION
 .endm
 
 .macro RETURN_REF_OR_DEOPT_OR_DELIVER_PENDING_EXCEPTION
@@ -310,14 +303,11 @@ END art_quick_osr_stub
 .endm
 
 .macro RETURN_OR_DEOPT_IF_INT_RESULT_IS_ZERO_OR_DELIVER
-  beqz $a0, .Lfield_return\@
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
-.Lfield_return\@:
   RESTORE_SAVE_REFS_ONLY_FRAME
+  bnez $a0, .Lint_exception\@
   jirl $zero, $ra, 0
+.Lint_exception\@:
+  DELIVER_PENDING_EXCEPTION
 .endm
 
 .macro ONE_ARG_DOWNCALL name, entrypoint, return
@@ -581,13 +571,10 @@ END art_quick_compile_baseline
 
 .macro RETURN_OR_DELIVER_PENDING_EXCEPTION_AFTER_RESTORE
   ld.d $t0, xSELF, THREAD_EXCEPTION_OFFSET
-  beqz $t0, .Lquick_return\@
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
-.Lquick_return\@:
+  bnez $t0, .Lquick_exception\@
   jirl $zero, $ra, 0
+.Lquick_exception\@:
+  DELIVER_PENDING_EXCEPTION
 .endm
 
 // Method-handle and invoke-custom slow paths hand a GC-visible argument
@@ -661,16 +648,9 @@ ENTRY art_quick_proxy_invoke_handler
   or $a2, xSELF, $zero
   or $a3, $sp, $zero
   bl artQuickProxyInvokeHandler
-  ld.d $t0, xSELF, THREAD_EXCEPTION_OFFSET
-  bnez $t0, .Lproxy_exception
   RESTORE_SAVE_REFS_AND_ARGS_FRAME
   movgr2fr.d $fa0, $a0
-  jirl $zero, $ra, 0
-.Lproxy_exception:
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
+  RETURN_OR_DELIVER_PENDING_EXCEPTION_AFTER_RESTORE
 END art_quick_proxy_invoke_handler
 
 // Marshal a managed quick frame to the platform JNI ABI. The runtime helper
@@ -727,12 +707,10 @@ ENTRY art_quick_generic_jni_trampoline
   jirl $zero, $ra, 0
 
 .Lgeneric_jni_exception:
-  // fp remains the managed-frame SP both before and after the native call.
+  // fp remains the managed-frame SP both before and after the native call. Keep
+  // the native method's frame and deliver from an all-callee-saves frame below it.
   or $sp, $fp, $zero
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
+  DELIVER_PENDING_EXCEPTION
 END art_quick_generic_jni_trampoline
 
 // Managed quick ABI -> switch interpreter bridge.
@@ -743,41 +721,25 @@ ENTRY art_quick_to_interpreter_bridge
   or $a1, xSELF, $zero
   or $a2, $sp, $zero
   bl artQuickToInterpreterBridge
-  ld.d $t0, xSELF, THREAD_EXCEPTION_OFFSET
-  bnez $t0, .Lbridge_exception
   RESTORE_SAVE_REFS_AND_ARGS_FRAME
   movgr2fr.d $fa0, $a0
-  jirl $zero, $ra, 0
-.Lbridge_exception:
-  // The refs-and-args callee-save frame is still installed, so the runtime
-  // can construct the long-jump context directly from it.
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
+  RETURN_OR_DELIVER_PENDING_EXCEPTION_AFTER_RESTORE
 END art_quick_to_interpreter_bridge
 
 // Resolve the method in a0 and branch straight to the generated quick code.
-// The saved frame is intentionally retained on the exception path: delivery
-// needs THREAD_TOP_QUICK_FRAME to describe this managed transition.
 ENTRY art_quick_resolution_trampoline
   SETUP_SAVE_REFS_AND_ARGS_FRAME
   or $a2, xSELF, $zero
   or $a3, $sp, $zero
   bl artQuickResolutionTrampoline
-  beqz $a0, .Lresolution_exception
-
   // t0 is caller-save and is not restored by this callee-save frame.
   or $t0, $a0, $zero
   ld.d $a0, $sp, 0                 // Reload the resolved method.
   RESTORE_SAVE_REFS_AND_ARGS_FRAME
+  beqz $t0, .Lresolution_exception
   jirl $zero, $t0, 0
-
 .Lresolution_exception:
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
+  DELIVER_PENDING_EXCEPTION
 END art_quick_resolution_trampoline
 
 // Obsolete compiled methods always transfer to the runtime, which returns a
@@ -791,22 +753,19 @@ ENTRY art_invoke_obsolete_method_stub
 END art_invoke_obsolete_method_stub
 
 // Shared slow path for unresolved managed invokes. The helper returns the
-// resolved ArtMethod in a0 and its quick entrypoint in a1. Keep the frame
-// live until the null result has been converted into an exception long jump.
+// resolved ArtMethod in a0 and its quick entrypoint in a1, or null in a0 with a
+// pending exception.
 .macro INVOKE_TRAMPOLINE_BODY cxx_name
   SETUP_SAVE_REFS_AND_ARGS_FRAME
   or $a2, xSELF, $zero
   or $a3, $sp, $zero
   bl \cxx_name
-  beqz $a0, .Linvoke_exception\@
   or $t0, $a1, $zero
   RESTORE_SAVE_REFS_AND_ARGS_FRAME
+  beqz $a0, .Linvoke_exception\@
   jirl $zero, $t0, 0
 .Linvoke_exception\@:
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
+  DELIVER_PENDING_EXCEPTION
 .endm
 
 .macro INVOKE_TRAMPOLINE c_name, cxx_name

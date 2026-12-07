@@ -375,4 +375,15 @@
   st.d $sp, xSELF, THREAD_TOP_QUICK_FRAME_OFFSET
 .endm
 
+// Deliver Thread::Current()->exception_. The stub's own frame must be gone and ra
+// must hold its managed return PC. Only the all-callee-saves frame spills fs0-fs7,
+// so the long jump needs it to return their values to a native caller.
+.macro DELIVER_PENDING_EXCEPTION
+  SETUP_SAVE_ALL_CALLEE_SAVES_FRAME
+  or $a0, xSELF, $zero
+  bl artDeliverPendingExceptionFromCode
+  bl art_quick_do_long_jump
+  break 0
+.endm
+
 #endif  // ART_RUNTIME_ARCH_LOONGARCH64_ASM_SUPPORT_LOONGARCH64_S_
