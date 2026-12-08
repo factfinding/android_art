@@ -242,7 +242,9 @@ art_cc_defaults {
         },
         loongarch64: {
             srcs: [
+                "jni/quick/loongarch64/calling_convention_loongarch64.cc",
                 "utils/loongarch64/assembler_loongarch64.cc",
+                "utils/loongarch64/jni_macro_assembler_loongarch64.cc",
                 "utils/loongarch64/managed_register_loongarch64.cc",
             ],
         },
@@ -625,6 +627,7 @@ art_cc_test {
         loongarch64: {
             srcs: [
                 "utils/loongarch64/assembler_loongarch64_test.cc",
+                "utils/loongarch64/jni_macro_assembler_loongarch64_test.cc",
             ],
         },
         riscv64: {

@@ -1245,9 +1245,8 @@ CompiledMethod* OptimizingCompiler::JniCompile(uint32_t access_flags,
                                                uint32_t method_idx,
                                                const DexFile& dex_file,
                                                Handle<mirror::DexCache> dex_cache) const {
-  // LoongArch64 currently uses the generic JNI trampoline. The optimized JNI
-  // stub compiler needs an architecture-specific calling convention and macro
-  // assembler, neither of which is implemented yet.
+  // TODO(loongarch64): Compile JNI stubs. The calling convention and the macro assembler exist but
+  // the stubs have not been tested with the runtime yet.
   if (GetCompilerOptions().GetInstructionSet() == InstructionSet::kLoongArch64) {
     return nullptr;
   }
@@ -1365,8 +1364,7 @@ bool OptimizingCompiler::JitCompile(Thread* self,
   };
 
   if (UNLIKELY(method->IsNative())) {
-    // Keep LoongArch64 native methods on the generic JNI trampoline until the
-    // architecture has a JNI macro assembler.
+    // TODO(loongarch64): Compile JNI stubs, see `JniCompile()`.
     if (compiler_options.GetInstructionSet() == InstructionSet::kLoongArch64) {
       return false;
     }

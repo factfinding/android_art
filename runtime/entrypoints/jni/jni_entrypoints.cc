@@ -19,6 +19,7 @@
 #include "arch/arm/jni_frame_arm.h"
 #include "arch/arm64/jni_frame_arm64.h"
 #include "arch/instruction_set.h"
+#include "arch/loongarch64/jni_frame_loongarch64.h"
 #include "arch/riscv64/jni_frame_riscv64.h"
 #include "arch/x86/jni_frame_x86.h"
 #include "arch/x86_64/jni_frame_x86_64.h"
@@ -146,6 +147,8 @@ extern "C" size_t artCriticalNativeFrameSize(ArtMethod* method, uintptr_t caller
         return arm::GetCriticalNativeStubFrameSize(shorty);
       case InstructionSet::kArm64:
         return arm64::GetCriticalNativeStubFrameSize(shorty);
+      case InstructionSet::kLoongArch64:
+        return loongarch64::GetCriticalNativeStubFrameSize(shorty);
       case InstructionSet::kRiscv64:
         return riscv64::GetCriticalNativeStubFrameSize(shorty);
       case InstructionSet::kX86:
@@ -183,6 +186,8 @@ extern "C" size_t artCriticalNativeFrameSize(ArtMethod* method, uintptr_t caller
         return arm::GetCriticalNativeDirectCallFrameSize(shorty);
       case InstructionSet::kArm64:
         return arm64::GetCriticalNativeDirectCallFrameSize(shorty);
+      case InstructionSet::kLoongArch64:
+        return loongarch64::GetCriticalNativeDirectCallFrameSize(shorty);
       case InstructionSet::kRiscv64:
         return riscv64::GetCriticalNativeDirectCallFrameSize(shorty);
       case InstructionSet::kX86:

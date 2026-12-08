@@ -25,6 +25,10 @@
 #ifdef ART_ENABLE_CODEGEN_arm64
 #include "arm64/jni_macro_assembler_arm64.h"
 #endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+#include "loongarch64/jni_macro_assembler_loongarch64.h"
+#endif
+
 #ifdef ART_ENABLE_CODEGEN_riscv64
 #include "riscv64/jni_macro_assembler_riscv64.h"
 #endif
@@ -85,6 +89,11 @@ MacroAsm64UniquePtr JNIMacroAssembler<PointerSize::k64>::Create(
 #ifdef ART_ENABLE_CODEGEN_arm64
     case InstructionSet::kArm64:
       return MacroAsm64UniquePtr(new (allocator) arm64::Arm64JNIMacroAssembler(allocator));
+#endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+    case InstructionSet::kLoongArch64:
+      return MacroAsm64UniquePtr(
+          new (allocator) loongarch64::LoongArch64JNIMacroAssembler(allocator));
 #endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
     case InstructionSet::kRiscv64:

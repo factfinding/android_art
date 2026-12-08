@@ -28,6 +28,10 @@
 #include "utils/arm64/assembler_arm64.h"
 #endif
 
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+#include "utils/loongarch64/assembler_loongarch64.h"
+#endif
+
 #ifdef ART_ENABLE_CODEGEN_riscv64
 #include "utils/riscv64/assembler_riscv64.h"
 #endif
@@ -123,6 +127,38 @@ static std::unique_ptr<const std::vector<uint8_t>> CreateTrampoline(
 }  // namespace arm64
 #endif  // ART_ENABLE_CODEGEN_arm64
 
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+namespace loongarch64 {
+static std::unique_ptr<const std::vector<uint8_t>> CreateTrampoline(ArenaAllocator* allocator,
+                                                                    EntryPointCallingConvention abi,
+                                                                    ThreadOffset64 offset) {
+  LoongArch64Assembler assembler(allocator);
+  ScratchRegisterScope srs(&assembler);
+  XRegister tmp = srs.AllocateXRegister();
+
+  switch (abi) {
+    case kJniAbi:  // Load via Thread* held in JNIEnv* in first argument (A0).
+      __ LoadD(tmp, A0, JNIEnvExt::SelfOffset(kLoongArch64PointerSize).Int32Value());
+      __ LoadD(tmp, tmp, offset.Int32Value());
+      __ Jr(tmp);
+      break;
+    case kQuickAbi:  // TR holds Thread*.
+      __ LoadD(tmp, TR, offset.Int32Value());
+      __ Jr(tmp);
+      break;
+  }
+
+  __ FinalizeCode();
+  size_t cs = __ CodeSize();
+  std::unique_ptr<std::vector<uint8_t>> entry_stub(new std::vector<uint8_t>(cs));
+  MemoryRegion code(entry_stub->data(), entry_stub->size());
+  __ CopyInstructions(code);
+
+  return std::move(entry_stub);
+}
+}  // namespace loongarch64
+#endif  // ART_ENABLE_CODEGEN_loongarch64
+
 #ifdef ART_ENABLE_CODEGEN_riscv64
 namespace riscv64 {
 static std::unique_ptr<const std::vector<uint8_t>> CreateTrampoline(ArenaAllocator* allocator,
@@ -206,6 +242,10 @@ std::unique_ptr<const std::vector<uint8_t>> CreateTrampoline64(InstructionSet is
 #ifdef ART_ENABLE_CODEGEN_arm64
     case InstructionSet::kArm64:
       return arm64::CreateTrampoline(&allocator, abi, offset);
+#endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+    case InstructionSet::kLoongArch64:
+      return loongarch64::CreateTrampoline(&allocator, abi, offset);
 #endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
     case InstructionSet::kRiscv64:
