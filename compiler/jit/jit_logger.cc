@@ -201,6 +201,9 @@ static uint32_t GetElfMach() {
 #elif defined(__x86_64__)
   static const uint32_t kElfMachX64 = 0x3E;
   return kElfMachX64;
+#elif defined(__loongarch__)
+  static const uint32_t kElfMachLOONGARCH = 0x102;
+  return kElfMachLOONGARCH;
 #elif defined(__riscv__) || defined(__riscv)
   static const uint32_t kElfMachRISCV = 0xF3;
   return kElfMachRISCV;

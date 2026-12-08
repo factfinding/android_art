@@ -19,6 +19,7 @@
 #include <dlfcn.h>
 #include <sys/resource.h>
 
+#include "android-base/properties.h"
 #include "app_info.h"
 #include "art_method-inl.h"
 #include "base/file_utils.h"
@@ -135,6 +136,21 @@ std::unique_ptr<Jit> Jit::Create(JitCodeCache* code_cache, JitOptions* options) 
 }
 
 
+// Return whether the compiler can compile `method` for the runtime ISA.
+static bool IsMethodSupportedByCompiler(ArtMethod* method) REQUIRES_SHARED(Locks::mutator_lock_) {
+  if (kRuntimeISA != InstructionSet::kLoongArch64) {
+    return true;
+  }
+  if (!method->IsNative()) {
+    // There is no LoongArch64 code generator yet.
+    return false;
+  }
+  // JNI stubs are off by default while they are being validated on this architecture.
+  static const bool jni_stubs_enabled =
+      android::base::GetBoolProperty("dalvik.vm.loongarch64.jni_stubs", /*default_value=*/false);
+  return jni_stubs_enabled;
+}
+
 bool Jit::TryPatternMatch(ArtMethod* method_to_compile, CompilationKind compilation_kind) {
   // Try to pattern match the method. Only on arm and arm64 for now as we have
   // sufficiently similar calling convention between C++ and managed code.
@@ -210,6 +226,11 @@ bool Jit::CompileMethodInternal(ArtMethod* method,
     VLOG(jit) << "JIT not osr compiling "
               << method->PrettyMethod()
               << " due to using shared region";
+    return false;
+  }
+
+  if (!IsMethodSupportedByCompiler(method)) {
+    VLOG(jit) << "JIT not compiling " << method->PrettyMethod() << " for " << kRuntimeISA;
     return false;
   }
 
@@ -1388,9 +1409,9 @@ bool Jit::IgnoreSamplesForMethod(ArtMethod* method) REQUIRES_SHARED(Locks::mutat
     // We do not want to compile such methods.
     return true;
   }
-  if (kRuntimeISA == InstructionSet::kLoongArch64) {
-    // There is no LoongArch64 code generator yet. Nterp and the generic JNI trampoline report
-    // hot methods again and again, so do not enqueue compilations that can only fail.
+  if (!IsMethodSupportedByCompiler(method)) {
+    // Nterp and the generic JNI trampoline report hot methods again and again, so do not enqueue
+    // compilations that can only fail.
     return true;
   }
   if (method->IsNative()) {

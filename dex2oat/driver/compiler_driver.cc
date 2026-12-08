@@ -482,6 +482,8 @@ static void CompileMethodQuick(
       if (!compiler_options.IsJniCompilationEnabled() &&
           InstructionSetHasGenericJniStub(compiler_options.GetInstructionSet())) {
         // Leaving this empty will trigger the generic JNI version
+      } else if (compiler_options.GetInstructionSet() == InstructionSet::kLoongArch64) {
+        // TODO(loongarch64): AOT compilation. Only the JIT compiles JNI stubs for now.
       } else {
         // Query any JNI optimization annotations such as @FastNative or @CriticalNative.
         access_flags |= annotations::GetNativeMethodAnnotationAccessFlags(

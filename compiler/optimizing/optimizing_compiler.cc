@@ -1245,12 +1245,6 @@ CompiledMethod* OptimizingCompiler::JniCompile(uint32_t access_flags,
                                                uint32_t method_idx,
                                                const DexFile& dex_file,
                                                Handle<mirror::DexCache> dex_cache) const {
-  // TODO(loongarch64): Compile JNI stubs. The calling convention and the macro assembler exist but
-  // the stubs have not been tested with the runtime yet.
-  if (GetCompilerOptions().GetInstructionSet() == InstructionSet::kLoongArch64) {
-    return nullptr;
-  }
-
   Runtime* runtime = Runtime::Current();
   ArenaAllocator allocator(runtime->GetArenaPool());
   ArenaStack arena_stack(runtime->GetArenaPool());
@@ -1364,11 +1358,6 @@ bool OptimizingCompiler::JitCompile(Thread* self,
   };
 
   if (UNLIKELY(method->IsNative())) {
-    // TODO(loongarch64): Compile JNI stubs, see `JniCompile()`.
-    if (compiler_options.GetInstructionSet() == InstructionSet::kLoongArch64) {
-      return false;
-    }
-
     // Use GenericJniTrampoline for critical native methods in debuggable runtimes. We don't
     // support calling method entry / exit hooks for critical native methods yet.
     // TODO(mythria): Add support for calling method entry / exit hooks in JITed stubs for critical
