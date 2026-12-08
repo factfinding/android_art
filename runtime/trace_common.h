@@ -71,6 +71,9 @@ class TimestampCounter {
     unsigned int lo, hi;
     asm volatile("rdtsc" : "=a"(lo), "=d"(hi));
     t = (static_cast<uint64_t>(hi) << 32) | lo;
+#elif defined(__loongarch__)
+    // The compiler uses the same counter for the method entry and exit hooks.
+    asm volatile("rdtime.d %0, $zero" : "=r"(t));
 #elif defined(__riscv)
     asm volatile("rdtime %0" : "=r"(t));
 #else
@@ -103,6 +106,8 @@ class TimestampCounter {
     }
 #elif defined(__i386__) || defined(__x86_64__)
     tsc_to_nanosec_scaling_factor = GetScalingFactorForX86();
+#elif defined(__loongarch__)
+    tsc_to_nanosec_scaling_factor = GetScalingFactorForLoongArch();
 #else
     tsc_to_nanosec_scaling_factor = 1.0;
 #endif
@@ -114,7 +119,7 @@ class TimestampCounter {
   }
 
  private:
-#if defined(__i386__) || defined(__x86_64__) || defined(__aarch64__)
+#if defined(__i386__) || defined(__x86_64__) || defined(__aarch64__) || defined(__loongarch__)
   // Here we compute the scaling factor by sleeping for a millisecond. Alternatively, we could
   // generate raw timestamp counter and also time using clock_gettime at the start and the end of
   // the trace. We can compute the frequency of timestamp counter upadtes in the post processing
@@ -168,6 +173,22 @@ class TimestampCounter {
     //                = seconds_to_nanoseconds * eax / (coreCrystalFreq * ebx)
     double scaling_factor = (kSecondsToNanoseconds * eax) / (coreCrystalFreq * ebx);
     return scaling_factor;
+  }
+#endif
+
+#if defined(__loongarch__)
+  static double GetScalingFactorForLoongArch() {
+    // See the configuration words 4 and 5 of the CPUCFG instruction in the LoongArch Reference
+    // Manual: The frequency of the stable counter is `CC_FREQ * CC_MUL / CC_DIV`.
+    uint32_t cc_freq, cc_mul_div;
+    asm volatile("cpucfg %0, %1" : "=r"(cc_freq) : "r"(4));
+    asm volatile("cpucfg %0, %1" : "=r"(cc_mul_div) : "r"(5));
+    uint32_t cc_mul = cc_mul_div & 0xffffu;
+    uint32_t cc_div = cc_mul_div >> 16;
+    if (cc_freq == 0 || cc_mul == 0 || cc_div == 0) {
+      return computeScalingFactor();
+    }
+    return kSecondsToNanoseconds * cc_div / (static_cast<double>(cc_freq) * cc_mul);
   }
 #endif
 

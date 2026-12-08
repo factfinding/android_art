@@ -26,6 +26,8 @@
 #define FRAME_SIZE_SAVE_ALL_CALLEE_SAVES 160
 #define FRAME_SIZE_SAVE_REFS_AND_ARGS    208
 #define FRAME_SIZE_SAVE_EVERYTHING       480
+#define SAVE_EVERYTHING_FRAME_OFFSET_FA0 8
+#define SAVE_EVERYTHING_FRAME_OFFSET_A0  264
 
 // Nterp spills the same registers as the all-callee-saves frame, without the
 // ArtMethod* and padding slots: fs0-fs7, fp, s0-s7 and ra.

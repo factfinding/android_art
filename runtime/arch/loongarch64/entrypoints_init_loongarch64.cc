@@ -106,6 +106,11 @@ void InitEntryPoints(JniEntryPoints* jpoints,
   qpoints->SetTan(tan);
   qpoints->SetTanh(tanh);
 
+  // Intrinsics.
+  qpoints->SetIndexOf(art_quick_indexof);
+  qpoints->SetInvokePolymorphicWithHiddenReceiver(
+      art_quick_invoke_polymorphic_with_hidden_receiver);
+
   UpdateReadBarrierEntrypoints(qpoints, /*is_active=*/false);
   qpoints->SetReadBarrierSlow(artReadBarrierSlow);
   qpoints->SetReadBarrierForRootSlow(artReadBarrierForRootSlow);

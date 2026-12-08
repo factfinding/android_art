@@ -274,11 +274,6 @@ ENTRY art_quick_osr_stub
   jirl $zero, $a2, 0
 END art_quick_osr_stub
 
-// Allocation slow paths. We deliberately generate the complete allocator
-// surface through ART's C++ entrypoints before adding a LoongArch-specific
-// bump-pointer fast path; this keeps allocation, GC visibility and exception
-// delivery correct for every allocator configuration.
-
 // Return, or deoptimize the caller if the debugger or a class redefinition asked
 // for it while the runtime call was running. a0 is the result.
 .macro DEOPT_OR_RETURN is_ref = 0
@@ -445,8 +440,9 @@ END art_quick_method_entry_hook
 .extern artMethodExitHook
 ENTRY art_quick_method_exit_hook
   SETUP_SAVE_EVERYTHING_FRAME
-  addi.d $a3, $sp, 8
-  addi.d $a2, $sp, 264
+  // The frame size of the method is in a4.
+  addi.d $a3, $sp, SAVE_EVERYTHING_FRAME_OFFSET_FA0  // FP result
+  addi.d $a2, $sp, SAVE_EVERYTHING_FRAME_OFFSET_A0   // Integer result
   addi.d $a1, $sp, FRAME_SIZE_SAVE_EVERYTHING
   or $a0, xSELF, $zero
   bl artMethodExitHook
@@ -460,36 +456,47 @@ ENTRY art_quick_method_exit_hook
   break 0
 END art_quick_method_exit_hook
 
-// a0 contains the receiver class and t5 points at the inline-cache metadata.
-// Cache updates are hints; racing stores may lose an entry but cannot affect
-// managed-code correctness. Fill the first empty slot and mark a full cache
-// megamorphic by overwriting its final slot.
+// Update one entry of the inline cache at `cache`. Go to `done` if the entry contains `klass`
+// and to `next_entry` if it contains another class. If another thread sets an empty entry at the
+// same time, the new value is checked again.
+.macro UPDATE_INLINE_CACHE_ENTRY klass, cache, temp, loop_label, done_label, next_entry_label
+\loop_label:
+  ld.wu \temp, \cache, 0
+  beq \temp, \klass, \done_label
+  bnez \temp, \next_entry_label
+  ll.w \temp, \cache, 0
+  bnez \temp, \loop_label
+  or \temp, \klass, $zero
+  sc.w \temp, \cache, 0
+  beqz \temp, \loop_label
+  b \done_label
+.endm
+
+// A0 contains the class, T7 contains the inline cache. T8 can be used, T7 can be clobbered.
 ENTRY art_quick_update_inline_cache
 #if (INLINE_CACHE_SIZE != 5)
 #error "INLINE_CACHE_SIZE not as expected."
 #endif
-  addi.d $t5, $t5, INLINE_CACHE_CLASSES_OFFSET
-  ld.wu $t6, $t5, 0
-  beqz $t6, 1f
-  ld.wu $t6, $t5, 4
-  beqz $t6, 2f
-  ld.wu $t6, $t5, 8
-  beqz $t6, 3f
-  ld.wu $t6, $t5, 12
-  beqz $t6, 4f
-  st.w $a0, $t5, 16
-  jirl $zero, $ra, 0
-1:
-  st.w $a0, $t5, 0
-  jirl $zero, $ra, 0
-2:
-  st.w $a0, $t5, 4
-  jirl $zero, $ra, 0
-3:
-  st.w $a0, $t5, 8
-  jirl $zero, $ra, 0
-4:
-  st.w $a0, $t5, 12
+#if defined(USE_READ_BARRIER) && defined(USE_BAKER_READ_BARRIER)
+  // Don't update the cache if we are marking.
+  ld.wu $t8, xSELF, THREAD_IS_GC_MARKING_OFFSET
+  bnez $t8, .Lupdate_inline_cache_done
+#endif
+  addi.d $t7, $t7, INLINE_CACHE_CLASSES_OFFSET
+  UPDATE_INLINE_CACHE_ENTRY $a0, $t7, $t8, .Lentry1_loop, .Lupdate_inline_cache_done, .Lentry2
+.Lentry2:
+  addi.d $t7, $t7, 4
+  UPDATE_INLINE_CACHE_ENTRY $a0, $t7, $t8, .Lentry2_loop, .Lupdate_inline_cache_done, .Lentry3
+.Lentry3:
+  addi.d $t7, $t7, 4
+  UPDATE_INLINE_CACHE_ENTRY $a0, $t7, $t8, .Lentry3_loop, .Lupdate_inline_cache_done, .Lentry4
+.Lentry4:
+  addi.d $t7, $t7, 4
+  UPDATE_INLINE_CACHE_ENTRY $a0, $t7, $t8, .Lentry4_loop, .Lupdate_inline_cache_done, .Lentry5
+.Lentry5:
+  // Unconditionally store, the inline cache is megamorphic.
+  st.w $a0, $t7, 4
+.Lupdate_inline_cache_done:
   jirl $zero, $ra, 0
 END art_quick_update_inline_cache
 
@@ -690,8 +697,7 @@ END art_quick_compile_baseline
 
 // Method-handle and invoke-custom slow paths hand a GC-visible argument
 // frame to ART, which returns the result in a0 (mirrored to fa0 for FP
-// callers). The generic hidden-receiver variant remains disabled by ART for
-// non-x86 targets.
+// callers).
 ENTRY art_quick_invoke_polymorphic
   SETUP_SAVE_REFS_AND_ARGS_FRAME
   or $a0, $a1, $zero
@@ -702,6 +708,18 @@ ENTRY art_quick_invoke_polymorphic
   movgr2fr.d $fa0, $a0
   RETURN_OR_DELIVER_PENDING_EXCEPTION_AFTER_RESTORE
 END art_quick_invoke_polymorphic
+
+// Slow path of the MethodHandle.invokeExact intrinsic, which passes the arguments without the
+// method handle, as the target method expects them. On entry a0 is the method handle.
+ENTRY art_quick_invoke_polymorphic_with_hidden_receiver
+  SETUP_SAVE_REFS_AND_ARGS_FRAME
+  or $a1, xSELF, $zero
+  or $a2, $sp, $zero
+  bl artInvokePolymorphicWithHiddenReceiver
+  RESTORE_SAVE_REFS_AND_ARGS_FRAME
+  movgr2fr.d $fa0, $a0
+  RETURN_OR_DELIVER_PENDING_EXCEPTION_AFTER_RESTORE
+END art_quick_invoke_polymorphic_with_hidden_receiver
 
 ENTRY art_quick_invoke_custom
   SETUP_SAVE_REFS_AND_ARGS_FRAME
@@ -882,30 +900,184 @@ READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg29, $s6, -1
 READ_BARRIER_MARK_REG art_quick_read_barrier_mark_reg30, $s7, -1
 
 #include "arch/quick_alloc_entrypoints.S"
-GENERATE_ALL_ALLOC_ENTRYPOINTS
+GENERATE_ALLOC_ENTRYPOINTS_FOR_NON_TLAB_ALLOCATORS
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_OBJECT_RESOLVED(_rosalloc, RosAlloc)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_OBJECT_INITIALIZED(_rosalloc, RosAlloc)
+
+// The entrypoints of the TLAB allocators without a fast path below.
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_OBJECT_WITH_ACCESS_CHECK(_region_tlab, RegionTLAB)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_STRING_OBJECT(_region_tlab, RegionTLAB)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_STRING_FROM_BYTES(_region_tlab, RegionTLAB)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_STRING_FROM_CHARS(_region_tlab, RegionTLAB)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_STRING_FROM_STRING(_region_tlab, RegionTLAB)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_OBJECT_WITH_ACCESS_CHECK(_tlab, TLAB)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_STRING_OBJECT(_tlab, TLAB)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_STRING_FROM_BYTES(_tlab, TLAB)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_STRING_FROM_CHARS(_tlab, TLAB)
+GENERATE_ALLOC_ENTRYPOINTS_ALLOC_STRING_FROM_STRING(_tlab, TLAB)
+
+// Allocate an object of the class in a0 in the thread local buffer. The caller is responsible
+// for the StoreStore barrier before the object is published.
+.macro GENERATE_ALLOC_OBJECT_TLAB name, entrypoint
+ENTRY \name
+  ld.d $a4, xSELF, THREAD_LOCAL_POS_OFFSET
+  ld.d $a5, xSELF, THREAD_LOCAL_END_OFFSET
+  // The size is very large if the class is not visibly initialized or if it is finalizable.
+  // See `Class::SetStatus()`.
+  ld.wu $a7, $a0, MIRROR_CLASS_OBJECT_SIZE_ALLOC_FAST_PATH_OFFSET
+  add.d $a6, $a4, $a7
+  bltu $a5, $a6, .Lslow_path\name
+  st.d $a6, xSELF, THREAD_LOCAL_POS_OFFSET
+  POISON_HEAP_REF $a0
+  st.w $a0, $a4, MIRROR_OBJECT_CLASS_OFFSET
+  or $a0, $a4, $zero
+  jirl $zero, $ra, 0
+.Lslow_path\name:
+  SETUP_SAVE_REFS_ONLY_FRAME
+  or $a1, xSELF, $zero
+  bl \entrypoint                        // (mirror::Class*, Thread*)
+  RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
+END \name
+.endm
+
+GENERATE_ALLOC_OBJECT_TLAB \
+    art_quick_alloc_object_resolved_region_tlab, artAllocObjectFromCodeResolvedRegionTLAB
+GENERATE_ALLOC_OBJECT_TLAB \
+    art_quick_alloc_object_initialized_region_tlab, artAllocObjectFromCodeInitializedRegionTLAB
+GENERATE_ALLOC_OBJECT_TLAB art_quick_alloc_object_resolved_tlab, artAllocObjectFromCodeResolvedTLAB
+GENERATE_ALLOC_OBJECT_TLAB \
+    art_quick_alloc_object_initialized_tlab, artAllocObjectFromCodeInitializedTLAB
+
+// Load the size shift of the components of the array class \class.
+.macro LOAD_COMPONENT_SIZE_SHIFT shift, class
+  ld.wu \shift, \class, MIRROR_CLASS_COMPONENT_TYPE_OFFSET
+  UNPOISON_HEAP_REF \shift
+  ld.wu \shift, \shift, MIRROR_CLASS_OBJECT_PRIMITIVE_TYPE_OFFSET
+  srli.d \shift, \shift, PRIMITIVE_TYPE_SIZE_SHIFT_SHIFT
+.endm
+
+// Allocate an array with the class in a0 and the length in a1 in the thread local buffer. The
+// caller is responsible for the StoreStore barrier before the array is published. Array classes
+// are always initialized and never finalizable. \shift is the size shift of the components, or
+// -1 if it is not known.
+.macro GENERATE_ALLOC_ARRAY_TLAB name, entrypoint, shift
+ENTRY \name
+  // Calculate the size. The length counts as an unsigned value, so that the size of an array with
+  // a negative length is larger than every buffer.
+  bstrpick.d $a5, $a1, 31, 0
+  .if \shift == -1
+    LOAD_COMPONENT_SIZE_SHIFT $a4, $a0
+    sll.d $a5, $a5, $a4
+    addi.d $a5, $a5, (MIRROR_INT_ARRAY_DATA_OFFSET + OBJECT_ALIGNMENT_MASK)
+#if MIRROR_LONG_ARRAY_DATA_OFFSET != MIRROR_INT_ARRAY_DATA_OFFSET + 4
+#error Long array data offset must be 4 greater than int array data offset.
+#endif
+    // Add 4 if the size shift is 3.
+    addi.d $a4, $a4, 1
+    andi $a4, $a4, 4
+    add.d $a5, $a5, $a4
+  .else
+    .if \shift != 0
+      slli.d $a5, $a5, \shift
+    .endif
+    .if \shift == 3
+      addi.d $a5, $a5, (MIRROR_WIDE_ARRAY_DATA_OFFSET + OBJECT_ALIGNMENT_MASK)
+    .else
+      addi.d $a5, $a5, (MIRROR_INT_ARRAY_DATA_OFFSET + OBJECT_ALIGNMENT_MASK)
+    .endif
+  .endif
+#if OBJECT_ALIGNMENT_MASK != 7
+#error Object alignment mask not as expected.
+#endif
+  bstrins.d $a5, $zero, 2, 0
+  li.w $a6, MIN_LARGE_OBJECT_THRESHOLD
+  bgeu $a5, $a6, .Lslow_path\name       // Possibly a large object.
+
+  ld.d $a4, xSELF, THREAD_LOCAL_POS_OFFSET
+  ld.d $a6, xSELF, THREAD_LOCAL_END_OFFSET
+  add.d $a5, $a4, $a5
+  bltu $a6, $a5, .Lslow_path\name
+  st.d $a5, xSELF, THREAD_LOCAL_POS_OFFSET
+  POISON_HEAP_REF $a0
+  st.w $a0, $a4, MIRROR_OBJECT_CLASS_OFFSET
+  st.w $a1, $a4, MIRROR_ARRAY_LENGTH_OFFSET
+  or $a0, $a4, $zero
+  jirl $zero, $ra, 0
+.Lslow_path\name:
+  SETUP_SAVE_REFS_ONLY_FRAME
+  or $a2, xSELF, $zero
+  bl \entrypoint                        // (mirror::Class*, int32_t, Thread*)
+  RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
+END \name
+.endm
+
+.macro GENERATE_ALLOC_ARRAYS_TLAB suffix, entrypoint
+GENERATE_ALLOC_ARRAY_TLAB art_quick_alloc_array_resolved\suffix, \entrypoint, -1
+GENERATE_ALLOC_ARRAY_TLAB art_quick_alloc_array_resolved8\suffix, \entrypoint, 0
+GENERATE_ALLOC_ARRAY_TLAB art_quick_alloc_array_resolved16\suffix, \entrypoint, 1
+GENERATE_ALLOC_ARRAY_TLAB art_quick_alloc_array_resolved32\suffix, \entrypoint, 2
+GENERATE_ALLOC_ARRAY_TLAB art_quick_alloc_array_resolved64\suffix, \entrypoint, 3
+.endm
+
+GENERATE_ALLOC_ARRAYS_TLAB _region_tlab, artAllocArrayFromCodeResolvedRegionTLAB
+GENERATE_ALLOC_ARRAYS_TLAB _tlab, artAllocArrayFromCodeResolvedTLAB
 
 // Shared definitions generate all static and instance get/set slow paths.
 // They are placed after the LoongArch downcall and return macros above.
 #include "arch/quick_field_entrypoints.S"
 GENERATE_FIELD_ENTRYPOINTS
 
-// Type and string resolution always takes the dex cache index in a0 and
-// receives Thread::Current() in a1. Static initialization uses the same
-// calling convention with a Class* argument.
-ONE_ARG_DOWNCALL art_quick_initialize_static_storage, \
-                 artInitializeStaticStorageFromCode, \
-                 RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
-ONE_ARG_DOWNCALL art_quick_resolve_type, artResolveTypeFromCode, \
-                 RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
-ONE_ARG_DOWNCALL art_quick_resolve_type_and_verify_access, \
-                 artResolveTypeAndVerifyAccessFromCode, \
-                 RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
-ONE_ARG_DOWNCALL art_quick_resolve_method_handle, artResolveMethodHandleFromCode, \
-                 RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
-ONE_ARG_DOWNCALL art_quick_resolve_method_type, artResolveMethodTypeFromCode, \
-                 RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
-ONE_ARG_DOWNCALL art_quick_resolve_string, artResolveStringFromCode, \
-                 RETURN_OR_DEOPT_IF_RESULT_IS_NON_NULL_OR_DELIVER
+// Return a0 from an entrypoint with a save-everything frame, or deoptimize the caller if the
+// debugger or a class redefinition asked for it while the runtime call was running.
+.macro DEOPT_OR_RESTORE_SAVE_EVERYTHING_FRAME_AND_RETURN_A0 temp, is_ref
+  ld.wu \temp, xSELF, THREAD_DEOPT_CHECK_REQUIRED_OFFSET
+  CFI_REMEMBER_STATE
+  bnez \temp, .Lcheck_deopt\@
+  RESTORE_SAVE_EVERYTHING_FRAME /* load_a0= */ 0
+  jirl $zero, $ra, 0
+.Lcheck_deopt\@:
+  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_EVERYTHING
+  st.d $a0, $sp, SAVE_EVERYTHING_FRAME_OFFSET_A0  // Update the result in the frame.
+  addi.d $a2, $zero, \is_ref
+  or $a1, $a0, $zero
+  or $a0, xSELF, $zero
+  bl artDeoptimizeIfNeeded              // (Thread*, uintptr_t, bool)
+  CFI_REMEMBER_STATE
+  bnez $a0, .Ldeopt_everything\@
+  RESTORE_SAVE_EVERYTHING_FRAME
+  jirl $zero, $ra, 0
+.Ldeopt_everything\@:
+  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_EVERYTHING
+  bl art_quick_do_long_jump             // (Context*)
+  break 0
+.endm
+
+// Compiled code expects that these entrypoints change no register except a0, ra and the
+// assembler's scratch registers. They take an index or a class in a0.
+.macro ONE_ARG_SAVE_EVERYTHING_DOWNCALL \
+    name, entrypoint, runtime_method_offset = RUNTIME_SAVE_EVERYTHING_METHOD_OFFSET
+ENTRY \name
+  SETUP_SAVE_EVERYTHING_FRAME \runtime_method_offset
+  or $a1, xSELF, $zero
+  bl \entrypoint                        // (uint32_t/Class* index/klass, Thread* self)
+  beqz $a0, .Leverything_exception\@
+  DEOPT_OR_RESTORE_SAVE_EVERYTHING_FRAME_AND_RETURN_A0 /* temp= */ $a1, /* is_ref= */ 1
+.Leverything_exception\@:
+  DELIVER_PENDING_EXCEPTION_FRAME_READY
+END \name
+.endm
+
+ONE_ARG_SAVE_EVERYTHING_DOWNCALL \
+    art_quick_initialize_static_storage, artInitializeStaticStorageFromCode, \
+    RUNTIME_SAVE_EVERYTHING_FOR_CLINIT_METHOD_OFFSET
+ONE_ARG_SAVE_EVERYTHING_DOWNCALL \
+    art_quick_resolve_type, artResolveTypeFromCode, \
+    RUNTIME_SAVE_EVERYTHING_FOR_CLINIT_METHOD_OFFSET
+ONE_ARG_SAVE_EVERYTHING_DOWNCALL \
+    art_quick_resolve_type_and_verify_access, artResolveTypeAndVerifyAccessFromCode
+ONE_ARG_SAVE_EVERYTHING_DOWNCALL art_quick_resolve_method_handle, artResolveMethodHandleFromCode
+ONE_ARG_SAVE_EVERYTHING_DOWNCALL art_quick_resolve_method_type, artResolveMethodTypeFromCode
+ONE_ARG_SAVE_EVERYTHING_DOWNCALL art_quick_resolve_string, artResolveStringFromCode
 
 // Monitor operations. The no-inline variants are the slow paths of the others and the
 // entrypoints ART installs when lock tracing is enabled.
@@ -989,9 +1161,23 @@ ENTRY art_quick_generic_jni_trampoline
   bnez $t0, .Lgeneric_jni_exception
   or $sp, $fp, $zero
   .cfi_def_cfa_register 3
+  CFI_REMEMBER_STATE
+
+  LOAD_RUNTIME_INSTANCE $t0
+  ld.d $t0, $t0, RUNTIME_INSTRUMENTATION_OFFSET
+  ld.bu $t0, $t0, INSTRUMENTATION_RUN_EXIT_HOOKS_OFFSET
+  bnez $t0, .Lgeneric_jni_call_exit_hook
+.Lgeneric_jni_return:
   RESTORE_SAVE_REFS_AND_ARGS_FRAME
   movgr2fr.d $fa0, $a0
   jirl $zero, $ra, 0
+
+.Lgeneric_jni_call_exit_hook:
+  CFI_RESTORE_STATE_AND_DEF_CFA FRAME_SIZE_SAVE_REFS_AND_ARGS
+  movgr2fr.d $fa0, $a0
+  ori $a4, $zero, FRAME_SIZE_SAVE_REFS_AND_ARGS
+  bl art_quick_method_exit_hook
+  b .Lgeneric_jni_return
 
 .Lgeneric_jni_exception:
   // fp remains the managed-frame SP both before and after the native call. Keep
@@ -1088,6 +1274,52 @@ ENTRY art_quick_imt_conflict_trampoline
   or $a0, $t0, $zero
   INVOKE_TRAMPOLINE_BODY artInvokeInterfaceTrampoline
 END art_quick_imt_conflict_trampoline
+
+// String.indexOf(char, start). On entry a0 is the string, a1 the char (at most 0xffff) and a2
+// the start index. Returns the index of the char or -1 in a0.
+ENTRY art_quick_indexof
+  ld.wu $a3, $a0, MIRROR_STRING_COUNT_OFFSET
+  addi.d $a0, $a0, MIRROR_STRING_VALUE_OFFSET
+#if (STRING_COMPRESSION_FEATURE)
+  andi $a4, $a3, 1                              // 0 if the string is compressed.
+  srli.d $a3, $a3, 1                            // Length.
+#endif
+  srai.w $a5, $a2, 31
+  andn $a2, $a2, $a5                            // A negative start index counts as 0.
+  bge $a2, $a3, .Lindexof_no_match
+#if (STRING_COMPRESSION_FEATURE)
+  beqz $a4, .Lindexof_compressed
+#endif
+  alsl.d $a2, $a2, $a0, 1                       // Start of the data to test.
+  alsl.d $a3, $a3, $a0, 1                       // End of the data.
+.Lindexof_loop:
+  ld.hu $a4, $a2, 0
+  beq $a4, $a1, .Lindexof_match
+  addi.d $a2, $a2, 2
+  bne $a2, $a3, .Lindexof_loop
+.Lindexof_no_match:
+  addi.d $a0, $zero, -1
+  jirl $zero, $ra, 0
+.Lindexof_match:
+  sub.d $a0, $a2, $a0
+  srli.d $a0, $a0, 1
+  jirl $zero, $ra, 0
+#if (STRING_COMPRESSION_FEATURE)
+.Lindexof_compressed:
+  add.d $a2, $a2, $a0
+  add.d $a3, $a3, $a0
+.Lindexof_compressed_loop:
+  ld.bu $a4, $a2, 0
+  beq $a4, $a1, .Lindexof_compressed_match
+  addi.d $a2, $a2, 1
+  bne $a2, $a3, .Lindexof_compressed_loop
+  addi.d $a0, $zero, -1
+  jirl $zero, $ra, 0
+.Lindexof_compressed_match:
+  sub.d $a0, $a2, $a0
+  jirl $zero, $ra, 0
+#endif
+END art_quick_indexof
 
 // Restore a Context returned by artDeliverPendingExceptionFromCode or a
 // deoptimization entrypoint. Context has 33 GPR slots (r0-r31, PC) followed

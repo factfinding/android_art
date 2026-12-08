@@ -316,13 +316,14 @@ ART_GET_FIELD_FROM_CODE(Char, size_t, uint16_t, Primitive, false, )
 //   artSet32StaticFromCompiledCode
 //   artSet32InstanceFromCompiledCode
 //
-#if defined(__riscv)
-// On riscv64 we need to sign-extend `int` values to the full 64-bit register.
+#if defined(__riscv) || defined(__loongarch__)
+// On riscv64 and loongarch64 we need to sign-extend `int` values to the full 64-bit register.
 // `ArtField::Get32()` returns a `uint32_t`, so let the getters return the same,
 // allowing the sign-extension specified by the RISC-V native calling convention:
 //     "[I]nteger scalars narrower than XLEN bits are widened according to the
 //     sign of their type up to 32 bits, then sign-extended to XLEN bits."
-// This is OK for `float` as the compiled code shall transfer it using FMV.W.X,
+// The LoongArch calling convention has the same rule.
+// This is OK for `float` as the compiled code shall transfer it using FMV.W.X or MOVGR2FR.W,
 // ignoring the upper 32 bits.
 ART_GET_FIELD_FROM_CODE(32, uint32_t, uint32_t, Primitive, false, )
 #else
