@@ -49,5 +49,12 @@ std::ostream& operator<<(std::ostream& os, const FRegister& rhs) {
   return os << "FRegister[" << static_cast<int>(rhs) << "]";
 }
 
+std::ostream& operator<<(std::ostream& os, const FccRegister& rhs) {
+  if (rhs >= FCC0 && rhs < kNumberOfFccRegisters) {
+    return os << "fcc" << static_cast<int>(rhs);
+  }
+  return os << "FccRegister[" << static_cast<int>(rhs) << "]";
+}
+
 }  // namespace loongarch64
 }  // namespace art

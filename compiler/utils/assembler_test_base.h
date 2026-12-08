@@ -144,6 +144,10 @@ class AssemblerTestBase : public ::testing::Test {
   virtual std::vector<std::string> GetAssemblerCommand() {
     InstructionSet isa = GetIsa();
     switch (isa) {
+      case InstructionSet::kLoongArch64:
+        // Without `-mno-relax`, branch offsets may be left to the linker.
+        return {
+            FindTool("clang"), "--compile", "-target", "loongarch64-linux-gnu", "-mno-relax"};
       case InstructionSet::kRiscv64:
         // TODO(riscv64): Support compression (RV32C) in assembler and tests (add `c` to `-march=`).
         return {FindTool("clang"),

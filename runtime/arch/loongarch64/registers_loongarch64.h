@@ -63,6 +63,9 @@ enum XRegister {
   kNoXRegister = -1,
 
   TR = S8,  // ART managed-runtime Thread register.
+
+  TMP = T8,   // Reserved for special uses, such as assembler macro instructions.
+  TMP2 = T7,  // Reserved for special uses, such as assembler macro instructions.
 };
 
 std::ostream& operator<<(std::ostream& os, const XRegister& rhs);
@@ -104,9 +107,27 @@ enum FRegister {
 
   kNumberOfFRegisters = 32,
   kNoFRegister = -1,
+
+  FTMP = FT15,  // Reserved for special uses, such as assembler macro instructions.
 };
 
 std::ostream& operator<<(std::ostream& os, const FRegister& rhs);
+
+// Floating point condition flags. All of them are caller-saved.
+enum FccRegister {
+  FCC0 = 0,
+  FCC1 = 1,
+  FCC2 = 2,
+  FCC3 = 3,
+  FCC4 = 4,
+  FCC5 = 5,
+  FCC6 = 6,
+  FCC7 = 7,
+
+  kNumberOfFccRegisters = 8,
+};
+
+std::ostream& operator<<(std::ostream& os, const FccRegister& rhs);
 
 }  // namespace loongarch64
 }  // namespace art

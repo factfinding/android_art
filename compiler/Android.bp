@@ -240,6 +240,12 @@ art_cc_defaults {
                 "utils/arm64/managed_register_arm64.cc",
             ],
         },
+        loongarch64: {
+            srcs: [
+                "utils/loongarch64/assembler_loongarch64.cc",
+                "utils/loongarch64/managed_register_loongarch64.cc",
+            ],
+        },
         riscv64: {
             srcs: [
                 "jni/quick/riscv64/calling_convention_riscv64.cc",
@@ -537,6 +543,11 @@ art_cc_defaults {
                 "utils/arm64/managed_register_arm64_test.cc",
             ],
         },
+        loongarch64: {
+            srcs: [
+                "utils/loongarch64/managed_register_loongarch64_test.cc",
+            ],
+        },
         riscv64: {
             srcs: [
                 "optimizing/instruction_simplifier_riscv64_test.cc",
@@ -609,6 +620,11 @@ art_cc_test {
         arm: {
             srcs: [
                 "utils/assembler_thumb_test.cc",
+            ],
+        },
+        loongarch64: {
+            srcs: [
+                "utils/loongarch64/assembler_loongarch64_test.cc",
             ],
         },
         riscv64: {

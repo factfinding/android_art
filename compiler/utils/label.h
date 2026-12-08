@@ -31,6 +31,10 @@ class AssemblerFixup;
 namespace arm64 {
 class Arm64Assembler;
 }  // namespace arm64
+namespace loongarch64 {
+class LoongArch64Assembler;
+class LoongArch64Label;
+}  // namespace loongarch64
 namespace riscv64 {
 class Riscv64Assembler;
 class Riscv64Label;
@@ -113,6 +117,8 @@ class Label {
   }
 
   friend class arm64::Arm64Assembler;
+  friend class loongarch64::LoongArch64Assembler;
+  friend class loongarch64::LoongArch64Label;
   friend class riscv64::Riscv64Assembler;
   friend class riscv64::Riscv64Label;
   friend class x86::X86Assembler;
