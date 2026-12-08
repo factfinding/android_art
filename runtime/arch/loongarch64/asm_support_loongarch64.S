@@ -87,6 +87,17 @@
   .cfi_def_cfa 3, \offset
 .endm
 
+// The caller's value of register \n is at \offset from register \b. Both are DWARF numbers.
+.macro CFI_EXPRESSION_BREG n, b, offset
+  .if (-0x40 <= (\offset)) && ((\offset) < 0x40)
+    CFI_EXPRESSION_BREG_1(\n, \b, \offset)
+  .elseif (-0x2000 <= (\offset)) && ((\offset) < 0x2000)
+    CFI_EXPRESSION_BREG_2(\n, \b, \offset)
+  .else
+    .error "Unsupported offset"
+  .endif
+.endm
+
 .macro CFI_DEF_CFA_BREG_PLUS_UCONST reg, offset, size
   .if (((\offset) < -0x40) || ((\offset) >= 0x40))
     .error "Unsupported offset"
@@ -616,15 +627,20 @@
   RESTORE_GPR_CFI $ra, 1, 136
 .endm
 
+// Deliver Thread::Current()->exception_ from the frame in Thread::Current()->top_quick_frame.
+.macro DELIVER_PENDING_EXCEPTION_FRAME_READY
+  or $a0, xSELF, $zero
+  bl artDeliverPendingExceptionFromCode
+  bl art_quick_do_long_jump
+  break 0
+.endm
+
 // Deliver Thread::Current()->exception_. The stub's own frame must be gone and ra
 // must hold its managed return PC. Only the all-callee-saves frame spills fs0-fs7,
 // so the long jump needs it to return their values to a native caller.
 .macro DELIVER_PENDING_EXCEPTION
   SETUP_SAVE_ALL_CALLEE_SAVES_FRAME
-  or $a0, xSELF, $zero
-  bl artDeliverPendingExceptionFromCode
-  bl art_quick_do_long_jump
-  break 0
+  DELIVER_PENDING_EXCEPTION_FRAME_READY
 .endm
 
 #endif  // ART_RUNTIME_ARCH_LOONGARCH64_ASM_SUPPORT_LOONGARCH64_S_
