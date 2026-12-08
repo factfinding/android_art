@@ -49,71 +49,8 @@ static constexpr size_t kRuntimeParameterFpuRegistersLength =
     arraysize(kRuntimeParameterFpuRegisters);
 
 #define UNIMPLEMENTED_INTRINSIC_LIST_LOONGARCH64(V) \
-  V(DoubleIsInfinite)                               \
-  V(FloatIsInfinite)                                \
-  V(IntegerReverse)                                 \
-  V(IntegerReverseBytes)                            \
   V(IntegerBitCount)                                \
-  V(IntegerDivideUnsigned)                          \
-  V(IntegerRemainderUnsigned)                       \
-  V(IntegerHighestOneBit)                           \
-  V(IntegerLowestOneBit)                            \
-  V(IntegerNumberOfLeadingZeros)                    \
-  V(IntegerNumberOfTrailingZeros)                   \
-  V(LongReverse)                                    \
-  V(LongReverseBytes)                               \
   V(LongBitCount)                                   \
-  V(LongDivideUnsigned)                             \
-  V(LongRemainderUnsigned)                          \
-  V(LongHighestOneBit)                              \
-  V(LongLowestOneBit)                               \
-  V(LongNumberOfLeadingZeros)                       \
-  V(LongNumberOfTrailingZeros)                      \
-  V(ShortReverseBytes)                              \
-  V(MathFmaDouble)                                  \
-  V(MathFmaFloat)                                   \
-  V(MathCos)                                        \
-  V(MathSin)                                        \
-  V(MathAcos)                                       \
-  V(MathAsin)                                       \
-  V(MathAtan)                                       \
-  V(MathAtan2)                                      \
-  V(MathPow)                                        \
-  V(MathCbrt)                                       \
-  V(MathCosh)                                       \
-  V(MathExp)                                        \
-  V(MathExpm1)                                      \
-  V(MathHypot)                                      \
-  V(MathLog)                                        \
-  V(MathLog10)                                      \
-  V(MathNextAfter)                                  \
-  V(MathSinh)                                       \
-  V(MathTan)                                        \
-  V(MathTanh)                                       \
-  V(MathSqrt)                                       \
-  V(MathCeil)                                       \
-  V(MathFloor)                                      \
-  V(MathRint)                                       \
-  V(MathRoundDouble)                                \
-  V(MathRoundFloat)                                 \
-  V(MathMultiplyHigh)                               \
-  V(MathSignumDouble)                               \
-  V(MathSignumFloat)                                \
-  V(MathCopySignDouble)                             \
-  V(MathCopySignFloat)                              \
-  V(SystemArrayCopyByte)                            \
-  V(SystemArrayCopyChar)                            \
-  V(SystemArrayCopyInt)                             \
-  V(SystemArrayCopy)                                \
-  V(ThreadCurrentThread)                            \
-  V(MemoryPeekByte)                                 \
-  V(MemoryPeekIntNative)                            \
-  V(MemoryPeekLongNative)                           \
-  V(MemoryPeekShortNative)                          \
-  V(MemoryPokeByte)                                 \
-  V(MemoryPokeIntNative)                            \
-  V(MemoryPokeLongNative)                           \
-  V(MemoryPokeShortNative)                          \
   V(FP16Ceil)                                       \
   V(FP16Compare)                                    \
   V(FP16Floor)                                      \
@@ -126,16 +63,8 @@ static constexpr size_t kRuntimeParameterFpuRegistersLength =
   V(FP16LessEquals)                                 \
   V(FP16Min)                                        \
   V(FP16Max)                                        \
-  V(StringCompareTo)                                \
-  V(StringEquals)                                   \
-  V(StringGetCharsNoCheck)                          \
-  V(StringIndexOf)                                  \
-  V(StringIndexOfAfter)                             \
   V(StringStringIndexOf)                            \
   V(StringStringIndexOfAfter)                       \
-  V(StringNewStringFromBytes)                       \
-  V(StringNewStringFromChars)                       \
-  V(StringNewStringFromString)                      \
   V(StringBufferAppend)                             \
   V(StringBufferLength)                             \
   V(StringBufferToString)                           \
@@ -152,114 +81,11 @@ static constexpr size_t kRuntimeParameterFpuRegistersLength =
   V(StringBuilderLength)                            \
   V(StringBuilderToString)                          \
   V(UnsafeArrayBaseOffset)                          \
-  V(UnsafeCASInt)                                   \
-  V(UnsafeCASLong)                                  \
-  V(UnsafeCASObject)                                \
-  V(UnsafeGet)                                      \
-  V(UnsafeGetAbsolute)                              \
-  V(UnsafeGetVolatile)                              \
-  V(UnsafeGetObject)                                \
-  V(UnsafeGetObjectVolatile)                        \
-  V(UnsafeGetLong)                                  \
-  V(UnsafeGetLongVolatile)                          \
-  V(UnsafeGetByte)                                  \
-  V(UnsafePut)                                      \
-  V(UnsafePutAbsolute)                              \
-  V(UnsafePutOrderedInt)                            \
-  V(UnsafePutVolatile)                              \
-  V(UnsafePutObject)                                \
-  V(UnsafePutOrderedObject)                         \
-  V(UnsafePutObjectVolatile)                        \
-  V(UnsafePutLong)                                  \
-  V(UnsafePutLongOrdered)                           \
-  V(UnsafePutLongVolatile)                          \
-  V(UnsafePutByte)                                  \
-  V(UnsafeGetAndAddInt)                             \
-  V(UnsafeGetAndAddLong)                            \
-  V(UnsafeGetAndSetInt)                             \
-  V(UnsafeGetAndSetLong)                            \
-  V(UnsafeGetAndSetObject)                          \
   V(JdkUnsafeArrayBaseOffset)                       \
-  V(JdkUnsafeCASInt)                                \
-  V(JdkUnsafeCASLong)                               \
-  V(JdkUnsafeCASObject)                             \
-  V(JdkUnsafeCompareAndSetInt)                      \
-  V(JdkUnsafeCompareAndSetLong)                     \
-  V(JdkUnsafeCompareAndSetReference)                \
-  V(JdkUnsafeGet)                                   \
-  V(JdkUnsafeGetAbsolute)                           \
-  V(JdkUnsafeGetVolatile)                           \
-  V(JdkUnsafeGetAcquire)                            \
-  V(JdkUnsafeGetReference)                          \
-  V(JdkUnsafeGetReferenceVolatile)                  \
-  V(JdkUnsafeGetReferenceAcquire)                   \
-  V(JdkUnsafeGetLong)                               \
-  V(JdkUnsafeGetLongVolatile)                       \
-  V(JdkUnsafeGetLongAcquire)                        \
-  V(JdkUnsafeGetByte)                               \
-  V(JdkUnsafePut)                                   \
-  V(JdkUnsafePutAbsolute)                           \
-  V(JdkUnsafePutOrderedInt)                         \
-  V(JdkUnsafePutRelease)                            \
-  V(JdkUnsafePutVolatile)                           \
-  V(JdkUnsafePutReference)                          \
-  V(JdkUnsafePutOrderedObject)                      \
-  V(JdkUnsafePutReferenceVolatile)                  \
-  V(JdkUnsafePutReferenceRelease)                   \
-  V(JdkUnsafePutLong)                               \
-  V(JdkUnsafePutLongOrdered)                        \
-  V(JdkUnsafePutLongVolatile)                       \
-  V(JdkUnsafePutLongRelease)                        \
-  V(JdkUnsafePutByte)                               \
-  V(JdkUnsafeGetAndAddInt)                          \
-  V(JdkUnsafeGetAndAddLong)                         \
-  V(JdkUnsafeGetAndSetInt)                          \
-  V(JdkUnsafeGetAndSetLong)                         \
-  V(JdkUnsafeGetAndSetReference)                    \
-  V(ReferenceGetReferent)                           \
-  V(ReferenceRefersTo)                              \
-  V(ThreadInterrupted)                              \
-  V(ReachabilityFence)                              \
   V(CRC32Update)                                    \
   V(CRC32UpdateBytes)                               \
   V(CRC32UpdateByteBuffer)                          \
-  V(ByteValueOf)                                    \
-  V(ShortValueOf)                                   \
-  V(CharacterValueOf)                               \
-  V(IntegerValueOf)                                 \
-  V(MethodHandleInvokeExact)                        \
-  V(MethodHandleInvoke)                             \
-  V(VarHandleCompareAndExchange)                    \
-  V(VarHandleCompareAndExchangeAcquire)             \
-  V(VarHandleCompareAndExchangeRelease)             \
-  V(VarHandleCompareAndSet)                         \
-  V(VarHandleGet)                                   \
-  V(VarHandleGetAcquire)                            \
-  V(VarHandleGetAndAdd)                             \
-  V(VarHandleGetAndAddAcquire)                      \
-  V(VarHandleGetAndAddRelease)                      \
-  V(VarHandleGetAndBitwiseAnd)                      \
-  V(VarHandleGetAndBitwiseAndAcquire)               \
-  V(VarHandleGetAndBitwiseAndRelease)               \
-  V(VarHandleGetAndBitwiseOr)                       \
-  V(VarHandleGetAndBitwiseOrAcquire)                \
-  V(VarHandleGetAndBitwiseOrRelease)                \
-  V(VarHandleGetAndBitwiseXor)                      \
-  V(VarHandleGetAndBitwiseXorAcquire)               \
-  V(VarHandleGetAndBitwiseXorRelease)               \
-  V(VarHandleGetAndSet)                             \
-  V(VarHandleGetAndSetAcquire)                      \
-  V(VarHandleGetAndSetRelease)                      \
-  V(VarHandleGetOpaque)                             \
-  V(VarHandleGetVolatile)                           \
-  V(VarHandleSet)                                   \
-  V(VarHandleSetOpaque)                             \
-  V(VarHandleSetRelease)                            \
-  V(VarHandleSetVolatile)                           \
-  V(VarHandleWeakCompareAndSet)                     \
-  V(VarHandleWeakCompareAndSetAcquire)              \
-  V(VarHandleWeakCompareAndSetPlain)                \
-  V(VarHandleWeakCompareAndSetRelease)
+  V(MethodHandleInvoke)
 
 // Method register on invoke.
 static const XRegister kArtMethodRegister = A0;
