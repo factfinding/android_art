@@ -534,12 +534,12 @@ static JniCompiledMethod ArtJniCompileMethodInternal(const CompilerOptions& comp
 
   // 7.2 Unlock the synchronization object for synchronized methods.
   //     Do this before exception poll to avoid extra unlocking in the exception slow path.
-  if (UNLIKELY(is_synchronized)) {
+  //     (Methods with reference return need it anyway, see the exception poll above.)
+  auto unlock_object = [&]() {
     ManagedRegister to_lock = main_jni_conv->LockingArgumentRegister();
     mr_conv->ResetIterator(FrameOffset(current_frame_size));
     if (is_static) {
       // Pass the declaring class.
-      DCHECK(method_register.IsNoRegister());  // TODO: Preserve the method in `callee_save_temp`.
       ManagedRegister temp = __ CoreRegisterWithSize(callee_save_temp, kRawPointerSize);
       FrameOffset method_offset = mr_conv->MethodStackOffset();
       __ Load(temp, method_offset, kRawPointerSize);
@@ -550,6 +550,10 @@ static JniCompiledMethod ArtJniCompileMethodInternal(const CompilerOptions& comp
       __ LoadStackReference(to_lock, mr_conv->CurrentParamStackOffset());
     }
     __ CallFromThread(QUICK_ENTRYPOINT_OFFSET(kPointerSize, pJniUnlockObject));
+  };
+  if (UNLIKELY(is_synchronized)) {
+    DCHECK(method_register.IsNoRegister());  // TODO: Preserve the method in `callee_save_temp`.
+    unlock_object();
   }
 
   // 7.3. Process pending exceptions from JNI call or monitor exit.
@@ -644,6 +648,7 @@ static JniCompiledMethod ArtJniCompileMethodInternal(const CompilerOptions& comp
   }
 
   // 8.4. Exception poll slow path(s).
+  std::unique_ptr<JNIMacroLabel> method_entry_hook_exception_slow_path;
   if (LIKELY(!is_critical_native)) {
     __ Bind(exception_slow_path.get());
     if (reference_return) {
@@ -653,6 +658,15 @@ static JniCompiledMethod ArtJniCompileMethodInternal(const CompilerOptions& comp
         __ DecreaseFrameSize(main_out_arg_size);
       }
       __ StoreLocalReferenceTableStates(jni_env_reg, previous_state_reg, current_state_reg);
+      if (UNLIKELY(is_synchronized)) {
+        // The early exception check also skipped the unlocking in the main path.
+        unlock_object();
+      }
+      if (UNLIKELY(needs_entry_exit_hooks)) {
+        // The method entry hook is called before all that needs to be undone above.
+        method_entry_hook_exception_slow_path = __ CreateLabel();
+        __ Bind(method_entry_hook_exception_slow_path.get());
+      }
     }
     DCHECK_EQ(jni_asm->cfi().GetCurrentCFAOffset(), static_cast<int>(current_frame_size));
     __ DeliverPendingException();
@@ -701,7 +715,8 @@ static JniCompiledMethod ArtJniCompileMethodInternal(const CompilerOptions& comp
     // callee save registers at this point. So go through Jni specific stub that saves the rest
     // of the live registers.
     __ CallFromThread(QUICK_ENTRYPOINT_OFFSET(kPointerSize, pJniMethodEntryHook));
-    __ ExceptionPoll(exception_slow_path.get());
+    __ ExceptionPoll(reference_return ? method_entry_hook_exception_slow_path.get()
+                                      : exception_slow_path.get());
     __ Jump(method_entry_hook_return.get());
 
     __ Bind(method_exit_hook_slow_path.get());
