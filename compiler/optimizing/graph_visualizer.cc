@@ -671,6 +671,12 @@ class HGraphVisualizerPrinter final : public CRTPGraphVisitor<HGraphVisualizerPr
   }
 #endif
 
+#if defined(ART_ENABLE_CODEGEN_loongarch64)
+  void VisitLoongArch64ShiftAdd(HLoongArch64ShiftAdd* instruction) {
+    StartAttributeStream("distance") << instruction->GetDistance();
+  }
+#endif
+
 #if defined(ART_ENABLE_CODEGEN_riscv64)
   void VisitRiscv64ShiftAdd(HRiscv64ShiftAdd* instruction) {
     StartAttributeStream("distance") << instruction->GetDistance();

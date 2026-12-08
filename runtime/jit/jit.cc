@@ -142,8 +142,10 @@ static bool IsMethodSupportedByCompiler(ArtMethod* method) REQUIRES_SHARED(Locks
     return true;
   }
   if (!method->IsNative()) {
-    // There is no LoongArch64 code generator yet.
-    return false;
+    // The code generator is off by default while it is being validated on this architecture.
+    static const bool jit_enabled =
+        android::base::GetBoolProperty("dalvik.vm.loongarch64.jit", /*default_value=*/false);
+    return jit_enabled;
   }
   // JNI stubs are off by default while they are being validated on this architecture.
   static const bool jni_stubs_enabled =

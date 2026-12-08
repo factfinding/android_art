@@ -23,6 +23,10 @@
 #ifdef ART_ENABLE_CODEGEN_arm64
 #include "instruction_simplifier_arm64.h"
 #endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+#include "critical_native_abi_fixup_loongarch64.h"
+#include "instruction_simplifier_loongarch64.h"
+#endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
 #include "critical_native_abi_fixup_riscv64.h"
 #include "instruction_simplifier_riscv64.h"
@@ -113,6 +117,14 @@ const char* OptimizationPassName(OptimizationPass pass) {
     case OptimizationPass::kInstructionSimplifierArm64:
       return arm64::InstructionSimplifierArm64::kInstructionSimplifierArm64PassName;
 #endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+    case OptimizationPass::kCriticalNativeAbiFixupLoongArch64:
+      return loongarch64::CriticalNativeAbiFixupLoongArch64::
+          kCriticalNativeAbiFixupLoongArch64PassName;
+    case OptimizationPass::kInstructionSimplifierLoongArch64:
+      return loongarch64::InstructionSimplifierLoongArch64::
+          kInstructionSimplifierLoongArch64PassName;
+#endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
     case OptimizationPass::kCriticalNativeAbiFixupRiscv64:
       return riscv64::CriticalNativeAbiFixupRiscv64::kCriticalNativeAbiFixupRiscv64PassName;
@@ -164,6 +176,10 @@ OptimizationPass OptimizationPassByName(std::string_view pass_name) {
 #endif
 #ifdef ART_ENABLE_CODEGEN_arm64
   X(OptimizationPass::kInstructionSimplifierArm64);
+#endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+  X(OptimizationPass::kCriticalNativeAbiFixupLoongArch64);
+  X(OptimizationPass::kInstructionSimplifierLoongArch64);
 #endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
   X(OptimizationPass::kCriticalNativeAbiFixupRiscv64);
@@ -310,6 +326,16 @@ ArenaVector<HOptimization*> ConstructOptimizations(
       case OptimizationPass::kInstructionSimplifierArm64:
         DCHECK(alt_name == nullptr) << "arch-specific pass does not support alternative name";
         opt = new (allocator) arm64::InstructionSimplifierArm64(graph, codegen, stats);
+        break;
+#endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+      case OptimizationPass::kCriticalNativeAbiFixupLoongArch64:
+        DCHECK(alt_name == nullptr) << "arch-specific pass does not support alternative name";
+        opt = new (allocator) loongarch64::CriticalNativeAbiFixupLoongArch64(graph, stats);
+        break;
+      case OptimizationPass::kInstructionSimplifierLoongArch64:
+        DCHECK(alt_name == nullptr) << "arch-specific pass does not support alternative name";
+        opt = new (allocator) loongarch64::InstructionSimplifierLoongArch64(graph, stats);
         break;
 #endif
 #ifdef ART_ENABLE_CODEGEN_riscv64

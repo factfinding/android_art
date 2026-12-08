@@ -96,6 +96,10 @@ enum class OptimizationPass {
 #ifdef ART_ENABLE_CODEGEN_arm64
   kInstructionSimplifierArm64,
 #endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+  kCriticalNativeAbiFixupLoongArch64,
+  kInstructionSimplifierLoongArch64,
+#endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
   kCriticalNativeAbiFixupRiscv64,
   kInstructionSimplifierRiscv64,

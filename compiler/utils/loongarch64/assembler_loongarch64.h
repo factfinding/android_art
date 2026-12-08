@@ -45,6 +45,11 @@ static constexpr uint32_t kDbarFull = 0x10;
 static constexpr uint32_t kDbarRelease = 0x12;     // Earlier loads and stores before later stores.
 static constexpr uint32_t kDbarAcquire = 0x14;     // Earlier loads before later loads and stores.
 static constexpr uint32_t kDbarStoreStore = 0x1a;  // Earlier stores before later stores.
+// Earlier loads before later loads from the same address. For cores that can reorder them.
+static constexpr uint32_t kDbarSameAddress = 0x700;
+
+static constexpr size_t kLoongArch64DoublewordSize = 8;
+static constexpr size_t kLoongArch64FloatRegSizeInBytes = 8;
 
 class LoongArch64Label : public Label {
  public:

@@ -441,6 +441,7 @@ static bool IsInstructionSetSupported(InstructionSet instruction_set) {
   return instruction_set == InstructionSet::kArm ||
          instruction_set == InstructionSet::kArm64 ||
          instruction_set == InstructionSet::kThumb2 ||
+         instruction_set == InstructionSet::kLoongArch64 ||
          instruction_set == InstructionSet::kRiscv64 ||
          instruction_set == InstructionSet::kX86 ||
          instruction_set == InstructionSet::kX86_64;
@@ -462,6 +463,18 @@ bool OptimizingCompiler::RunRequiredPasses(HGraph* graph,
                               dex_compilation_unit,
                               pass_observer,
                               arm_optimizations);
+    }
+#endif
+#if defined(ART_ENABLE_CODEGEN_loongarch64)
+    case InstructionSet::kLoongArch64: {
+      static constexpr OptimizationDef loongarch64_optimizations[] = {
+          OptDef(OptimizationPass::kCriticalNativeAbiFixupLoongArch64),
+      };
+      return RunOptimizations(graph,
+                              codegen,
+                              dex_compilation_unit,
+                              pass_observer,
+                              loongarch64_optimizations);
     }
 #endif
 #if defined(ART_ENABLE_CODEGEN_riscv64)
@@ -530,6 +543,20 @@ bool OptimizingCompiler::RunArchOptimizations(HGraph* graph,
                               dex_compilation_unit,
                               pass_observer,
                               arm64_optimizations);
+    }
+#endif
+#if defined(ART_ENABLE_CODEGEN_loongarch64)
+    case InstructionSet::kLoongArch64: {
+      static constexpr OptimizationDef loongarch64_optimizations[] = {
+          OptDef(OptimizationPass::kInstructionSimplifierLoongArch64),
+          OptDef(OptimizationPass::kGlobalValueNumbering, "GVN$after_arch"),
+          OptDef(OptimizationPass::kCriticalNativeAbiFixupLoongArch64)
+      };
+      return RunOptimizations(graph,
+                              codegen,
+                              dex_compilation_unit,
+                              pass_observer,
+                              loongarch64_optimizations);
     }
 #endif
 #if defined(ART_ENABLE_CODEGEN_riscv64)

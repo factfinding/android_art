@@ -243,6 +243,10 @@ art_cc_defaults {
         loongarch64: {
             srcs: [
                 "jni/quick/loongarch64/calling_convention_loongarch64.cc",
+                "optimizing/code_generator_loongarch64.cc",
+                "optimizing/critical_native_abi_fixup_loongarch64.cc",
+                "optimizing/instruction_simplifier_loongarch64.cc",
+                "optimizing/intrinsics_loongarch64.cc",
                 "utils/loongarch64/assembler_loongarch64.cc",
                 "utils/loongarch64/jni_macro_assembler_loongarch64.cc",
                 "utils/loongarch64/managed_register_loongarch64.cc",
@@ -547,6 +551,7 @@ art_cc_defaults {
         },
         loongarch64: {
             srcs: [
+                "optimizing/instruction_simplifier_loongarch64_test.cc",
                 "utils/loongarch64/managed_register_loongarch64_test.cc",
             ],
         },

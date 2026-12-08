@@ -514,6 +514,8 @@ static void CompileMethodQuick(
          ((access_flags & kAccConstructor) == 0) || ((access_flags & kAccStatic) == 0);
       // Check if we should compile based on the profile.
       compile = compile && ShouldCompileBasedOnProfile(compiler_options, profile_index, method_ref);
+      // TODO(loongarch64): AOT compilation. Only the JIT compiles methods for now.
+      compile = compile && compiler_options.GetInstructionSet() != InstructionSet::kLoongArch64;
 
       if (compile) {
         // NOTE: if compiler declines to compile this method, it will return null.

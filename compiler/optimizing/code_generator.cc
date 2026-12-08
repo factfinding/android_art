@@ -27,6 +27,9 @@
 #include "code_generator_arm64.h"
 #endif
 
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+#include "code_generator_loongarch64.h"
+#endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
 #include "code_generator_riscv64.h"
 #endif
@@ -911,6 +914,12 @@ std::unique_ptr<CodeGenerator> CodeGenerator::Create(HGraph* graph,
     case InstructionSet::kArm64: {
       return std::unique_ptr<CodeGenerator>(
           new (allocator) arm64::CodeGeneratorARM64(graph, compiler_options, stats));
+    }
+#endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+    case InstructionSet::kLoongArch64: {
+      return std::unique_ptr<CodeGenerator>(
+          new (allocator) loongarch64::CodeGeneratorLOONGARCH64(graph, compiler_options, stats));
     }
 #endif
 #ifdef ART_ENABLE_CODEGEN_riscv64

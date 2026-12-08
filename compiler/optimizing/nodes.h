@@ -697,6 +697,13 @@ class HBasicBlock final : public ArenaObject<kArenaAllocBasicBlock> {
 
 #define FOR_EACH_CONCRETE_INSTRUCTION_ARM64(M)
 
+#if defined(ART_ENABLE_CODEGEN_loongarch64)
+#define FOR_EACH_CONCRETE_INSTRUCTION_LOONGARCH64(M) \
+  M(LoongArch64ShiftAdd, Instruction)
+#else
+#define FOR_EACH_CONCRETE_INSTRUCTION_LOONGARCH64(M)
+#endif
+
 #if defined(ART_ENABLE_CODEGEN_riscv64)
 #define FOR_EACH_CONCRETE_INSTRUCTION_RISCV64(M) \
   M(Riscv64ShiftAdd, Instruction)                \
@@ -733,6 +740,7 @@ class HBasicBlock final : public ArenaObject<kArenaAllocBasicBlock> {
   FOR_EACH_CONCRETE_INSTRUCTION_SHARED(M)                               \
   FOR_EACH_CONCRETE_INSTRUCTION_ARM(M)                                  \
   FOR_EACH_CONCRETE_INSTRUCTION_ARM64(M)                                \
+  FOR_EACH_CONCRETE_INSTRUCTION_LOONGARCH64(M)                          \
   FOR_EACH_CONCRETE_INSTRUCTION_RISCV64(M)                              \
   FOR_EACH_CONCRETE_INSTRUCTION_X86(M)                                  \
   FOR_EACH_CONCRETE_INSTRUCTION_X86_64(M)                               \
@@ -7628,6 +7636,9 @@ class HIntermediateAddress final : public HExpression<2> {
 #endif
 #if defined(ART_ENABLE_CODEGEN_x86) || defined(ART_ENABLE_CODEGEN_x86_64)
 #include "nodes_x86.h"
+#endif
+#if defined(ART_ENABLE_CODEGEN_loongarch64)
+#include "nodes_loongarch64.h"
 #endif
 #if defined(ART_ENABLE_CODEGEN_riscv64)
 #include "nodes_riscv64.h"
