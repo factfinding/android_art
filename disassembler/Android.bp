@@ -38,6 +38,9 @@ art_cc_defaults {
         arm64: {
             srcs: ["disassembler_arm64.cc"],
         },
+        loongarch64: {
+            srcs: ["disassembler_loongarch64.cc"],
+        },
         riscv64: {
             srcs: ["disassembler_riscv64.cc"],
         },
@@ -141,6 +144,9 @@ art_cc_defaults {
     codegen: {
         arm64: {
             srcs: ["disassembler_arm64_test.cc"],
+        },
+        loongarch64: {
+            srcs: ["disassembler_loongarch64_test.cc"],
         },
     },
 }

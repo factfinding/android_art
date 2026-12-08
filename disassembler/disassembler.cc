@@ -29,6 +29,10 @@
 # include "disassembler_arm64.h"
 #endif
 
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+# include "disassembler_loongarch64.h"
+#endif
+
 #ifdef ART_ENABLE_CODEGEN_riscv64
 # include "disassembler_riscv64.h"
 #endif
@@ -56,6 +60,10 @@ Disassembler* Disassembler::Create(InstructionSet instruction_set, DisassemblerO
 #ifdef ART_ENABLE_CODEGEN_arm64
     case InstructionSet::kArm64:
       return new arm64::DisassemblerArm64(options);
+#endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+    case InstructionSet::kLoongArch64:
+      return new loongarch64::DisassemblerLoongArch64(options);
 #endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
     case InstructionSet::kRiscv64:

@@ -229,6 +229,9 @@ art_global_defaults {
         arm64: {
             cflags: ["-DART_ENABLE_CODEGEN_arm64"],
         },
+        loongarch64: {
+            cflags: ["-DART_ENABLE_CODEGEN_loongarch64"],
+        },
         riscv64: {
             cflags: ["-DART_ENABLE_CODEGEN_riscv64"],
         },
