@@ -287,18 +287,28 @@ static void Addr2line(const std::string& map_src,
   Drain(2U, prefix, pipe, os);
 }
 
-// Whether ArtMethod::GetOatQuickMethodHeader() can be asked about `pc`, which may be anywhere: code
-// without a symbol, such as a PLT entry, has no name either. For a method that is not compiled, it
-// aborts if the PC is not in quick code.
-static bool MayBeInQuickCode(ArtMethod* method, uintptr_t pc)
+// The header of the code of `method` with `pc`, or null. The PC may be anywhere, for example in
+// a PLT entry, which has no name either, or in the compiled code of another method. For most of
+// these, ArtMethod::GetOatQuickMethodHeader() aborts.
+static const OatQuickMethodHeader* FindQuickMethodHeader(ArtMethod* method, uintptr_t pc)
     REQUIRES_SHARED(Locks::mutator_lock_) {
-  if (method->IsRuntimeMethod() || method->IsProxyMethod() || method->IsNative()) {
-    return true;
-  }
   jit::Jit* jit = Runtime::Current()->GetJit();
-  return OatQuickMethodHeader::IsNterpPc(pc) ||
-         (jit != nullptr && jit->GetCodeCache()->ContainsPc(reinterpret_cast<const void*>(pc))) ||
-         method->GetOatMethodQuickCode(kRuntimePointerSize) != nullptr;
+  if (jit != nullptr && jit->GetCodeCache()->ContainsPc(reinterpret_cast<const void*>(pc))) {
+    const void* entry_point = method->GetEntryPointFromQuickCompiledCode();
+    if (!jit->GetCodeCache()->ContainsPc(entry_point)) {
+      return nullptr;
+    }
+    const OatQuickMethodHeader* header = OatQuickMethodHeader::FromEntryPoint(entry_point);
+    return header->Contains(pc) ? header : nullptr;
+  }
+  if (method->IsRuntimeMethod() ||
+      method->IsProxyMethod() ||
+      method->IsNative() ||
+      OatQuickMethodHeader::IsNterpPc(pc) ||
+      method->GetOatMethodQuickCode(kRuntimePointerSize) != nullptr) {
+    return method->GetOatQuickMethodHeader(pc);
+  }
+  return nullptr;
 }
 
 static bool RunCommand(const std::string& cmd) {
@@ -415,10 +425,8 @@ void DumpNativeStack(std::ostream& os,
         if (!map_info->name().empty()) {
           try_addr2line = true;
         }
-      } else if (current_method != nullptr &&
-                 holds_mutator_lock &&
-                 MayBeInQuickCode(current_method, frame.pc)) {
-        const OatQuickMethodHeader* header = current_method->GetOatQuickMethodHeader(frame.pc);
+      } else if (current_method != nullptr && holds_mutator_lock) {
+        const OatQuickMethodHeader* header = FindQuickMethodHeader(current_method, frame.pc);
         if (header != nullptr) {
           const void* start_of_code = header->GetCode();
           os << current_method->JniLongName() << "+"
