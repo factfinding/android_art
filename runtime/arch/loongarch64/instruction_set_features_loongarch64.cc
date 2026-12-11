@@ -65,10 +65,14 @@ std::string LoongArch64InstructionSetFeatures::GetFeatureString() const {
 std::unique_ptr<const InstructionSetFeatures>
 LoongArch64InstructionSetFeatures::AddFeaturesFromSplitString(
     const std::vector<std::string>& features, std::string* error_msg) const {
-  if (!features.empty()) {
-    *error_msg = android::base::StringPrintf(
-        "Unknown instruction set feature: '%s'", features.front().c_str());
-    return nullptr;
+  // There are no optional features yet. "none" is what `GetFeatureString()` returns, for example
+  // for the --instruction-set-features of dex2oat.
+  for (const std::string& feature : features) {
+    if (feature != "none") {
+      *error_msg = android::base::StringPrintf(
+          "Unknown instruction set feature: '%s'", feature.c_str());
+      return nullptr;
+    }
   }
   return FromBitmap(bits_);
 }

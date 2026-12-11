@@ -43,6 +43,18 @@ TEST(LoongArch64InstructionSetFeaturesTest, DefaultFeatureString) {
   EXPECT_TRUE(features->Equals(default_features.get()));
 }
 
+TEST(LoongArch64InstructionSetFeaturesTest, FeatureStringRoundTrip) {
+  std::string error_msg;
+  std::unique_ptr<const InstructionSetFeatures> features(
+      InstructionSetFeatures::FromVariant(InstructionSet::kLoongArch64, "generic", &error_msg));
+  ASSERT_NE(features, nullptr) << error_msg;
+
+  std::unique_ptr<const InstructionSetFeatures> parsed(
+      features->AddFeaturesFromString(features->GetFeatureString(), &error_msg));
+  ASSERT_NE(parsed, nullptr) << error_msg;
+  EXPECT_TRUE(features->Equals(parsed.get()));
+}
+
 TEST(LoongArch64InstructionSetFeaturesTest, UnknownFeature) {
   std::string error_msg;
   std::unique_ptr<const InstructionSetFeatures> features(
