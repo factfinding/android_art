@@ -602,6 +602,8 @@ static InstructionSet GetInstructionSetFromELF(uint16_t e_machine,
       return InstructionSet::kArm;
     case EM_AARCH64:
       return InstructionSet::kArm64;
+    case EM_LOONGARCH:
+      return InstructionSet::kLoongArch64;
     case EM_RISCV:
       return InstructionSet::kRiscv64;
     case EM_386:

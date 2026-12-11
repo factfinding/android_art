@@ -23,6 +23,9 @@
 #ifdef ART_ENABLE_CODEGEN_arm64
 #include "linker/arm64/relative_patcher_arm64.h"
 #endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+#include "linker/loongarch64/relative_patcher_loongarch64.h"
+#endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
 #include "linker/riscv64/relative_patcher_riscv64.h"
 #endif
@@ -120,6 +123,13 @@ std::unique_ptr<RelativePatcher> RelativePatcher::Create(
           new Arm64RelativePatcher(thunk_provider,
                                    target_provider,
                                    features->AsArm64InstructionSetFeatures()));
+#endif
+#ifdef ART_ENABLE_CODEGEN_loongarch64
+    case InstructionSet::kLoongArch64:
+      return std::unique_ptr<RelativePatcher>(
+          new LoongArch64RelativePatcher(thunk_provider,
+                                         target_provider,
+                                         features->AsLoongArch64InstructionSetFeatures()));
 #endif
 #ifdef ART_ENABLE_CODEGEN_riscv64
     case InstructionSet::kRiscv64:

@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <android-base/logging.h>
+#include <android-base/properties.h>
 #include <android-base/strings.h>
 
 #include "aot_class_linker.h"
@@ -447,6 +448,18 @@ static bool ShouldCompileBasedOnProfile(const CompilerOptions& compiler_options,
   }
 }
 
+// Whether to compile methods and JNI stubs. The compiler for LoongArch64 is new: compiled code is
+// kept on disk, so it is off by default while it is being validated. Without it, methods are
+// verified only and the JIT compiles them at run time.
+static bool IsMethodCompilationEnabled(const CompilerOptions& compiler_options) {
+  if (compiler_options.GetInstructionSet() != InstructionSet::kLoongArch64) {
+    return true;
+  }
+  static const bool enabled =
+      android::base::GetBoolProperty("dalvik.vm.loongarch64.aot", /*default_value=*/ false);
+  return enabled;
+}
+
 static void CompileMethodQuick(
     Thread* self,
     CompilerDriver* driver,
@@ -482,8 +495,8 @@ static void CompileMethodQuick(
       if (!compiler_options.IsJniCompilationEnabled() &&
           InstructionSetHasGenericJniStub(compiler_options.GetInstructionSet())) {
         // Leaving this empty will trigger the generic JNI version
-      } else if (compiler_options.GetInstructionSet() == InstructionSet::kLoongArch64) {
-        // TODO(loongarch64): AOT compilation. Only the JIT compiles JNI stubs for now.
+      } else if (!IsMethodCompilationEnabled(compiler_options)) {
+        // Leave it to the generic JNI trampoline and the JIT.
       } else {
         // Query any JNI optimization annotations such as @FastNative or @CriticalNative.
         access_flags |= annotations::GetNativeMethodAnnotationAccessFlags(
@@ -514,8 +527,7 @@ static void CompileMethodQuick(
          ((access_flags & kAccConstructor) == 0) || ((access_flags & kAccStatic) == 0);
       // Check if we should compile based on the profile.
       compile = compile && ShouldCompileBasedOnProfile(compiler_options, profile_index, method_ref);
-      // TODO(loongarch64): AOT compilation. Only the JIT compiles methods for now.
-      compile = compile && compiler_options.GetInstructionSet() != InstructionSet::kLoongArch64;
+      compile = compile && IsMethodCompilationEnabled(compiler_options);
 
       if (compile) {
         // NOTE: if compiler declines to compile this method, it will return null.
