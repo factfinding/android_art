@@ -104,4 +104,52 @@ public final class ConstantsTest {
         Set<String> packageNames = Constants.getWebviewPackageNames(parser);
         assertThat(packageNames).isEmpty();
     }
+
+    @Test
+    public void testGetFirstAbiForIsa_firstIsNative() {
+        String[] abis = {"arm64-v8a"};
+        assertThat(Constants.getFirstAbiForIsa(abis, "arm64")).isEqualTo("arm64-v8a");
+    }
+
+    @Test
+    public void testGetFirstAbiForIsa_foreignAbiFirst() {
+        // A LoongArch64 device that lists the ABI translated by the native bridge first.
+        String[] abis = {"arm64-v8a", "loongarch64", "lp64d"};
+        assertThat(Constants.getFirstAbiForIsa(abis, "loongarch64")).isEqualTo("loongarch64");
+    }
+
+    @Test
+    public void testGetFirstAbiForIsa_unknownAbi() {
+        String[] abis = {"unknown-abi", "x86_64", "arm64-v8a"};
+        assertThat(Constants.getFirstAbiForIsa(abis, "x86_64")).isEqualTo("x86_64");
+    }
+
+    @Test
+    public void testGetFirstAbiForIsa_noMatch() {
+        String[] abis = {"arm64-v8a"};
+        assertThat(Constants.getFirstAbiForIsa(abis, "x86_64")).isEqualTo("arm64-v8a");
+    }
+
+    @Test
+    public void testGetFirstAbiForIsa_empty() {
+        assertThat(Constants.getFirstAbiForIsa(new String[0], "arm64")).isNull();
+    }
+
+    @Test
+    public void testGetPreferredAbi_firstIsNative() {
+        String[] abis = {"x86_64", "x86", "arm64-v8a", "armeabi-v7a"};
+        assertThat(Constants.getPreferredAbi(abis, "x86_64", "x86")).isEqualTo("x86_64");
+    }
+
+    @Test
+    public void testGetPreferredAbi_foreignAbiFirst() {
+        String[] abis = {"arm64-v8a", "loongarch64", "lp64d"};
+        assertThat(Constants.getPreferredAbi(abis, "loongarch64", null)).isEqualTo("loongarch64");
+    }
+
+    @Test
+    public void testGetPreferredAbi_noNativeAbi() {
+        String[] abis = {"arm64-v8a"};
+        assertThat(Constants.getPreferredAbi(abis, null, null)).isEqualTo("arm64-v8a");
+    }
 }

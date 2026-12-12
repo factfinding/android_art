@@ -29,6 +29,8 @@ import androidx.annotation.RequiresApi;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 
+import dalvik.system.VMRuntime;
+
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
@@ -51,15 +53,20 @@ public class Constants {
     /** Returns the ABI that the device prefers. */
     @NonNull
     public static String getPreferredAbi() {
-        return Build.SUPPORTED_ABIS[0];
+        // The first element of "ro.product.cpu.abilist" can be a foreign ABI that the native bridge
+        // translates: a LoongArch64 device lists "arm64-v8a" first. An app launched with it still
+        // runs its dex code on the native instruction set, so prefer the first native ABI.
+        return getPreferredAbi(Build.SUPPORTED_ABIS, getNative64BitAbi(), getNative32BitAbi());
     }
 
     /** Returns the 64 bit ABI that is native to the device. */
     @Nullable
     public static String getNative64BitAbi() {
-        // The value comes from "ro.product.cpu.abilist64" and we assume that the first element is
-        // the native one.
-        return Build.SUPPORTED_64_BIT_ABIS.length > 0 ? Build.SUPPORTED_64_BIT_ABIS[0] : null;
+        // The value comes from "ro.product.cpu.abilist64". The first element is usually the native
+        // one, but it can be a foreign ABI that the native bridge translates (see above). This
+        // process (system_server) is a 64 bit one on a device with 64 bit ABIs, so the native one
+        // is the first that has its instruction set.
+        return getFirstAbiForIsa(Build.SUPPORTED_64_BIT_ABIS, VMRuntime.getCurrentInstructionSet());
     }
 
     /** Returns the 32 bit ABI that is native to the device. */
@@ -68,6 +75,41 @@ public class Constants {
         // The value comes from "ro.product.cpu.abilist32" and we assume that the first element is
         // the native one.
         return Build.SUPPORTED_32_BIT_ABIS.length > 0 ? Build.SUPPORTED_32_BIT_ABIS[0] : null;
+    }
+
+    /**
+     * Returns the first of {@code abis} that is {@code native64BitAbi} or {@code native32BitAbi},
+     * or the first of {@code abis} if none is.
+     */
+    @VisibleForTesting
+    @NonNull
+    static String getPreferredAbi(@NonNull String[] abis, @Nullable String native64BitAbi,
+            @Nullable String native32BitAbi) {
+        for (String abi : abis) {
+            if (abi.equals(native64BitAbi) || abi.equals(native32BitAbi)) {
+                return abi;
+            }
+        }
+        return abis[0];
+    }
+
+    /**
+     * Returns the first of {@code abis} whose instruction set is {@code isa}, the first of {@code
+     * abis} if none has it, or null if {@code abis} is empty.
+     */
+    @VisibleForTesting
+    @Nullable
+    static String getFirstAbiForIsa(@NonNull String[] abis, @NonNull String isa) {
+        for (String abi : abis) {
+            try {
+                if (VMRuntime.getInstructionSet(abi).equals(isa)) {
+                    return abi;
+                }
+            } catch (IllegalArgumentException e) {
+                // An ABI that ART does not know cannot be native.
+            }
+        }
+        return abis.length > 0 ? abis[0] : null;
     }
 
     @Nullable
