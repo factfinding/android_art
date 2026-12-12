@@ -255,6 +255,16 @@ NO_RETURN void UsageHelp(const char* argv0) {
   exit(EX_USAGE);
 }
 
+// Labels the staging directory only when SELinux is enabled, as `selinux_android_restorecon` does
+// for the installed artifacts. Without SELinux (Waydroid) the label means nothing, and writing it
+// needs CAP_SYS_ADMIN, which odsign and therefore odrefresh do not have: every compilation failed.
+int SetFileConIfSelinuxEnabled(const char* path, const char* context) {
+  if (is_selinux_enabled() <= 0) {
+    return 0;
+  }
+  return setfilecon(path, context);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -280,7 +290,7 @@ int main(int argc, char** argv) {
   GetSystemProperties(config.MutableSystemProperties());
 
   OdrMetrics metrics(config.GetArtifactDirectory());
-  OnDeviceRefresh odr(config, setfilecon, selinux_android_restorecon);
+  OnDeviceRefresh odr(config, SetFileConIfSelinuxEnabled, selinux_android_restorecon);
 
   std::string_view action(argv[0]);
   CompilationOptions compilation_options;
